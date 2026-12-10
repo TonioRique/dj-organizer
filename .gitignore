@@ -1,0 +1,29 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+.pytest_cache/
+.ruff_cache/
+build/
+
+# Node
+node_modules/
+dist/
+coverage/
+*.tsbuildinfo
+
+# Built interface, copied into the Python package
+backend/dj_organizer/static/
+
+# Personal data: the library database, undo logs and DJ software exports
+*.db
+*.db-journal
+*.jsonl
+*.xml
+
+# Local
+.env
+*.local
+*.log
+.DS_Store
