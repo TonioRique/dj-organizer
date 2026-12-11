@@ -210,3 +210,16 @@ def test_audio_and_cover_of_a_track(client, music, add_track, tmp_path):
     with database.open_db(client.api.db) as con:
         con.execute("UPDATE tracks SET location = ? WHERE id = ?", (str(outside), ids["Two"]))
     assert client.get(f"/api/audio/{ids['Two']}")[0] == 404
+
+
+def test_the_interface_cannot_analyze_a_track_twice(client, monkeypatch):
+    from dj_organizer import analysis
+
+    calls = []
+    monkeypatch.setattr(
+        analysis,
+        "analyze_library",
+        lambda db, everything=False, **_: calls.append(everything) or {"errors": []},
+    )
+    client.run("/api/analyze", {"all": True})
+    assert calls == [False]

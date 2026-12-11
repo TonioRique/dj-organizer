@@ -71,11 +71,9 @@ class Api:
         folder = str(body["folder"])
         return self.jobs.start("scan", lambda p: library.scan(self.db, folder, p))
 
-    def analyze(self, body: dict) -> dict:
-        everything = body.get("all") is True
-        return self.jobs.start(
-            "analyze", lambda p: analysis.analyze_library(self.db, everything, progress=p)
-        )
+    def analyze(self, _body: dict) -> dict:
+        # Only what is missing: the interface never analyzes a track a second time.
+        return self.jobs.start("analyze", lambda p: analysis.analyze_library(self.db, progress=p))
 
     def update_track(self, body: dict) -> dict:
         library.update_track(self.db, int(body["id"]), body["changes"])
