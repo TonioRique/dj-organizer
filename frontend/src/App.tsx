@@ -1,98 +1,58 @@
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { BpmEnergyPlot } from "./components/BpmEnergyPlot";
 import { CamelotWheel } from "./components/CamelotWheel";
 import { ExportDialog } from "./components/ExportDialog";
 import { Filters } from "./components/Filters";
 import { LibraryTable } from "./components/LibraryTable";
 import { OrganizeDialog } from "./components/OrganizeDialog";
-import { useProgress } from "./hooks/useProgress";
+import { useLibrary } from "./hooks/useLibrary";
 import { musicalName } from "./lib/camelot";
 import {
   countByKey,
   EMPTY_FILTERS,
   filterTracks,
-  formatSize,
   genresOf,
-  planExport,
-  planOrganize,
+  needsAnalysis,
+  plural,
   sortTracks,
   type Filters as FilterState,
   type Sort,
 } from "./lib/library";
-import { MUSIC_FOLDER, useLibrary } from "./lib/store";
+import type { Api, JobKind } from "./lib/types";
 
-type Job = "scan" | "detect" | "export";
+const JOB_LABEL: Record<JobKind, string> = {
+  scan: "Reading tags",
+  analyze: "Listening to the audio",
+  organize: "Moving files",
+  undo: "Putting files back",
+  export: "Copying files",
+};
 
-export function App() {
-  const [state, dispatch] = useLibrary();
+type Props = { api: Api; footer?: ReactNode };
+
+export function App({ api, footer }: Props) {
+  const { library, loaded, job, notice, run, cancel, updateTrack } = useLibrary(api);
+  const [typedFolder, setTypedFolder] = useState<string | null>(null);
   const [filters, setFilters] = useState<FilterState>(EMPTY_FILTERS);
   const [sort, setSort] = useState<Sort>({ key: "bpm", direction: "asc" });
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [dialog, setDialog] = useState<"organize" | "export" | null>(null);
-  const [job, setJob] = useState<Job | null>(null);
-  const [message, setMessage] = useState(`${state.tracks.length} tracks in ${MUSIC_FOLDER}`);
-  const { progress, run } = useProgress();
 
-  const { tracks } = state;
+  const { tracks, root } = library;
+  const folder = typedFolder ?? root;
   const filtered = useMemo(() => filterTracks(tracks, filters), [tracks, filters]);
   const rows = useMemo(() => sortTracks(filtered, sort), [filtered, sort]);
   const visible = useMemo(() => new Set(filtered.map((t) => t.id)), [filtered]);
   const counts = useMemo(() => countByKey(tracks), [tracks]);
   const genres = useMemo(() => genresOf(tracks), [tracks]);
-  const moves = useMemo(() => planOrganize(tracks), [tracks]);
-  const missing = tracks.filter((t) => t.bpm === null || t.key === null);
+  const knownGenres = useMemo(
+    () => [...new Set([...genres, ...library.genres])].sort((a, b) => a.localeCompare(b)),
+    [genres, library.genres],
+  );
+  const missing = tracks.filter(needsAnalysis).length;
   const selected = tracks.find((t) => t.id === selectedId) ?? null;
-  const busy = job !== null;
-
-  function scan() {
-    setJob("scan");
-    setMessage(`Scanning ${MUSIC_FOLDER}…`);
-    run(tracks.length, () => {
-      setJob(null);
-      setMessage(
-        `Found ${tracks.length} tracks. ${missing.length ? `${missing.length} still need BPM or key.` : "Every track has BPM and key."}`,
-      );
-    });
-  }
-
-  function detect() {
-    const ids = missing.map((t) => t.id);
-    setJob("detect");
-    setMessage(`Reading the audio of ${ids.length} ${ids.length === 1 ? "track" : "tracks"}…`);
-    run(ids.length * 6, () => {
-      dispatch({ type: "detected", ids });
-      setJob(null);
-      setMessage(`Detected BPM and key for ${ids.length} ${ids.length === 1 ? "track" : "tracks"}.`);
-    });
-  }
-
-  function organize() {
-    const count = moves.length;
-    dispatch({ type: "organized", moves });
-    setDialog(null);
-    setMessage(`Moved ${count} ${count === 1 ? "file" : "files"} into ${genres.length} genre folders.`);
-  }
-
-  function undoOrganize() {
-    const count = state.lastMoves?.length ?? 0;
-    dispatch({ type: "undo-organize" });
-    setMessage(`Put ${count} ${count === 1 ? "file" : "files"} back where they were.`);
-  }
-
-  function copyTo(driveId: string) {
-    const drive = state.drives.find((d) => d.id === driveId);
-    if (!drive) return;
-    const plan = planExport(tracks, drive);
-    const files = plan.items.filter((i) => i.status !== "same").length;
-    setJob("export");
-    setMessage(`Copying ${files} files to ${drive.label}…`);
-    run(files, () => {
-      dispatch({ type: "exported", driveId, plan });
-      setJob(null);
-      setDialog(null);
-      setMessage(`Copied ${files} ${files === 1 ? "file" : "files"} (${formatSize(plan.toCopyKb)}) to ${drive.label} (${drive.letter}).`);
-    });
-  }
+  const busy = job !== null || !loaded;
+  const empty = busy || tracks.length === 0;
 
   return (
     <div className="app">
@@ -101,35 +61,94 @@ export function App() {
           <h1>DJ Organizer</h1>
           <p className="brand-sub">Library prep for the next set</p>
         </div>
-        <div className="source">
-          <span className="field-label">
+        <form
+          className="source"
+          onSubmit={(event) => {
+            event.preventDefault();
+            void run(() => api.scan(folder)).then(() => setTypedFolder(null));
+          }}
+        >
+          <label className="field-label" htmlFor="folder">
             Music folder
-          </span>
-          <span className="source-path">
-            {MUSIC_FOLDER}
-          </span>
-        </div>
-        <nav className="actions" aria-label="Library actions">
-          <button type="button" className="button" onClick={scan} disabled={busy}>
+          </label>
+          <input
+            id="folder"
+            className="source-path"
+            value={folder}
+            placeholder="D:\Music"
+            spellCheck={false}
+            autoComplete="off"
+            onChange={(event) => setTypedFolder(event.target.value)}
+          />
+          <button type="submit" className="button" disabled={busy || folder.trim() === ""}>
             Scan
           </button>
-          <button type="button" className="button" onClick={detect} disabled={busy || missing.length === 0}>
-            Detect BPM and key{missing.length > 0 && <span className="badge">{missing.length}</span>}
+        </form>
+        <nav className="actions" aria-label="Library actions">
+          <button
+            type="button"
+            className="button"
+            onClick={() => void run(api.analyze)}
+            disabled={busy || missing === 0}
+            title="Detects the BPM, key and energy that the files do not have"
+          >
+            Analyze audio
+            {missing > 0 && <span className="badge">{missing}</span>}
           </button>
-          <button type="button" className="button" onClick={() => setDialog("organize")} disabled={busy}>
+          <button
+            type="button"
+            className="button"
+            onClick={() => setDialog("organize")}
+            disabled={empty}
+          >
             Organize by genre
           </button>
-          <button type="button" className="button button-primary" onClick={() => setDialog("export")} disabled={busy}>
+          <button
+            type="button"
+            className="button button-primary"
+            onClick={() => setDialog("export")}
+            disabled={empty}
+          >
             Export to USB
           </button>
         </nav>
-        <div className="status" role="status">
-          {job && job !== "export" && progress !== null ? (
-            <progress max={1} value={progress} aria-label={message} />
+        <div className="status">
+          {job?.kind ? (
+            <>
+              <progress
+                max={Math.max(job.total, 1)}
+                value={job.done}
+                aria-label={JOB_LABEL[job.kind]}
+              />
+              <span>
+                {JOB_LABEL[job.kind]}, {job.done} of {job.total}
+              </span>
+              <span className="status-file">{job.current}</span>
+              <button type="button" className="link-button" onClick={cancel}>
+                Stop
+              </button>
+            </>
           ) : null}
-          <span>{message}</span>
-          {state.lastMoves && !busy && (
-            <button type="button" className="link-button" onClick={undoOrganize}>
+          <span role="status" data-error={notice.error || undefined}>
+            {job ? "" : notice.text}
+          </span>
+          {!job && notice.details && notice.details.length > 0 && (
+            <details className="problems">
+              <summary>{plural(notice.details.length, "problem")}</summary>
+              <ul>
+                {notice.details.map((detail) => (
+                  <li key={detail}>{detail}</li>
+                ))}
+              </ul>
+            </details>
+          )}
+          {library.undoable > 0 && !busy && (
+            <button
+              type="button"
+              className="link-button"
+              onClick={() => void run(api.undoOrganize)}
+              title={`Puts ${plural(library.undoable, "file")} back where they were`}
+            >
               Undo organize
             </button>
           )}
@@ -142,7 +161,9 @@ export function App() {
             <h2 className="panel-title">
               <span>Harmonic key</span>
               <span className="panel-meta">
-                {selected?.key ? `Selected: ${selected.key}, ${musicalName(selected.key)}` : "Camelot notation"}
+                {selected?.key
+                  ? `Selected: ${selected.key}, ${musicalName(selected.key)}`
+                  : "Camelot notation"}
               </span>
             </h2>
             <CamelotWheel
@@ -162,7 +183,12 @@ export function App() {
             )}
           </section>
           <section className="panel">
-            <BpmEnergyPlot tracks={tracks} visible={visible} selectedId={selectedId} onSelect={setSelectedId} />
+            <BpmEnergyPlot
+              tracks={tracks}
+              visible={visible}
+              selectedId={selectedId}
+              onSelect={setSelectedId}
+            />
           </section>
         </aside>
 
@@ -174,49 +200,51 @@ export function App() {
             total={tracks.length}
             onChange={setFilters}
           />
-          <LibraryTable
-            tracks={rows}
-            sort={sort}
-            selectedId={selectedId}
-            onSort={setSort}
-            onSelect={(id) => setSelectedId((current) => (current === id ? null : id))}
-            onClearFilters={() => setFilters(EMPTY_FILTERS)}
-          />
+          {tracks.length === 0 ? (
+            <div className="empty">
+              <p>
+                {root
+                  ? "There are no audio files in this folder."
+                  : "Your tracks appear here after the first scan. Scanning only reads files, it changes nothing."}
+              </p>
+            </div>
+          ) : (
+            <LibraryTable
+              tracks={rows}
+              genres={knownGenres}
+              sort={sort}
+              selectedId={selectedId}
+              onSort={setSort}
+              onSelect={(id) => setSelectedId((current) => (current === id ? null : id))}
+              onEdit={updateTrack}
+              onClearFilters={() => setFilters(EMPTY_FILTERS)}
+            />
+          )}
         </section>
       </main>
 
-      <footer className="footer">
-        <p>
-          Demo with fictional tracks. Changes stay in this browser.{" "}
-          <button
-            type="button"
-            className="link-button"
-            onClick={() => {
-              dispatch({ type: "reset" });
-              setFilters(EMPTY_FILTERS);
-              setSelectedId(null);
-              setMessage("Demo library restored.");
-            }}
-          >
-            Restore the demo library
-          </button>
-        </p>
-      </footer>
+      {footer && <footer className="footer">{footer}</footer>}
 
-      <OrganizeDialog
-        open={dialog === "organize"}
-        moves={moves}
-        onConfirm={organize}
-        onClose={() => setDialog(null)}
-      />
-      <ExportDialog
-        open={dialog === "export"}
-        tracks={tracks}
-        drives={state.drives}
-        progress={job === "export" ? progress : null}
-        onCopy={copyTo}
-        onClose={() => setDialog(null)}
-      />
+      {dialog === "organize" && (
+        <OrganizeDialog
+          api={api}
+          onConfirm={(planId) => {
+            setDialog(null);
+            void run(() => api.organize(planId));
+          }}
+          onClose={() => setDialog(null)}
+        />
+      )}
+      {dialog === "export" && (
+        <ExportDialog
+          api={api}
+          onConfirm={(serial) => {
+            setDialog(null);
+            void run(() => api.export(serial));
+          }}
+          onClose={() => setDialog(null)}
+        />
+      )}
     </div>
   );
 }

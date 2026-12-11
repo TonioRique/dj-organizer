@@ -1,5 +1,12 @@
 import { useId, useRef, useState, type CSSProperties, type KeyboardEvent } from "react";
-import { ALL_KEYS, compatibleKeys, keyColor, musicalName, parseKey, type CamelotKey } from "../lib/camelot";
+import {
+  ALL_KEYS,
+  compatibleKeys,
+  keyColor,
+  musicalName,
+  parseKey,
+  type CamelotKey,
+} from "../lib/camelot";
 
 type Props = {
   counts: Map<string, number>;
@@ -31,11 +38,15 @@ const angleOf = (number: number) => (number % 12) * 30;
 
 export function CamelotWheel({ counts, selected, current, onSelect }: Props) {
   const hintId = useId();
-  const [focusIndex, setFocusIndex] = useState(() => Math.max(0, ALL_KEYS.indexOf(selected ?? "8A")));
+  const [focusIndex, setFocusIndex] = useState(() =>
+    Math.max(0, ALL_KEYS.indexOf(selected ?? "8A")),
+  );
   const refs = useRef<(SVGGElement | null)[]>([]);
   const compatible = selected ? compatibleKeys(selected) : null;
   const total = [...counts.values()].reduce((sum, n) => sum + n, 0);
-  const matching = compatible ? [...compatible.keys()].reduce((sum, key) => sum + (counts.get(key) ?? 0), 0) : 0;
+  const matching = compatible
+    ? [...compatible.keys()].reduce((sum, key) => sum + (counts.get(key) ?? 0), 0)
+    : 0;
 
   function move(index: number) {
     setFocusIndex(index);
@@ -45,7 +56,8 @@ export function CamelotWheel({ counts, selected, current, onSelect }: Props) {
   function onKeyDown(event: KeyboardEvent, index: number) {
     const key = ALL_KEYS[index]!;
     const { number, mode } = parseKey(key)!;
-    const at = (n: number, m: "A" | "B") => ALL_KEYS.indexOf(`${((n - 1 + 12) % 12) + 1}${m}` as CamelotKey);
+    const at = (n: number, m: "A" | "B") =>
+      ALL_KEYS.indexOf(`${((n - 1 + 12) % 12) + 1}${m}` as CamelotKey);
     switch (event.key) {
       case "ArrowRight":
         move(at(number + 1, mode));
@@ -117,8 +129,14 @@ export function CamelotWheel({ counts, selected, current, onSelect }: Props) {
               onKeyDown={(event) => onKeyDown(event, index)}
               style={{ "--key-color": keyColor(key) } as CSSProperties}
             >
-              <path className="wheel-key-fill" d={sector(ring.outer, ring.inner, angle - 15, angle + 15)} />
-              <path className="wheel-key-ring" d={sector(ring.outer - 3, ring.inner + 3, angle - 13, angle + 13)} />
+              <path
+                className="wheel-key-fill"
+                d={sector(ring.outer, ring.inner, angle - 15, angle + 15)}
+              />
+              <path
+                className="wheel-key-ring"
+                d={sector(ring.outer - 3, ring.inner + 3, angle - 13, angle + 13)}
+              />
               <text x={lx} y={ly - 4} className="wheel-key-name">
                 {key}
               </text>
@@ -143,7 +161,8 @@ export function CamelotWheel({ counts, selected, current, onSelect }: Props) {
         )}
       </svg>
       <figcaption id={hintId} className="hint">
-        Arrow keys move around the wheel, up and down switch between major and minor, Enter picks a key.
+        Arrow keys move around the wheel, up and down switch between major and minor, Enter picks a
+        key.
       </figcaption>
     </figure>
   );
@@ -154,5 +173,11 @@ function CurrentMarker({ number }: { number: number }) {
   const [x1, y1] = point(199, angle - 4);
   const [x2, y2] = point(199, angle + 4);
   const [x3, y3] = point(193, angle);
-  return <polygon className="wheel-current" points={`${x1},${y1} ${x2},${y2} ${x3},${y3}`} aria-hidden="true" />;
+  return (
+    <polygon
+      className="wheel-current"
+      points={`${x1},${y1} ${x2},${y2} ${x3},${y3}`}
+      aria-hidden="true"
+    />
+  );
 }

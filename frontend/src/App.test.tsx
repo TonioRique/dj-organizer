@@ -1,64 +1,167 @@
-import { render, screen, within } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { App } from "./App";
+import { createDemoApi } from "./demo/api";
+import type { Api, Job } from "./lib/types";
 
 beforeAll(() => {
-  // jsdom has no canvas, no matchMedia and no modal dialogs.
+  // jsdom has no canvas.
   HTMLCanvasElement.prototype.getContext = vi.fn(() => null) as never;
-  window.matchMedia = vi.fn(() => ({ matches: true })) as never;
 });
 
-function rows() {
-  return within(screen.getByRole("region", { name: "Tracks" })).getAllByRole("row").slice(1);
+async function open(overrides: Partial<Api> = {}) {
+  const user = userEvent.setup();
+  render(<App api={{ ...createDemoApi(0), ...overrides }} />);
+  await waitFor(() => expect(status()).not.toHaveTextContent("Loading"));
+  return user;
 }
 
-describe("App", () => {
+const status = () => screen.getByRole("status");
+const button = (name: string | RegExp) => screen.getByRole("button", { name });
+const rows = () =>
+  within(screen.getByRole("region", { name: "Tracks" }))
+    .getAllByRole("row")
+    .slice(1);
+
+describe("library", () => {
   it("filters the table with the search box and the wheel", async () => {
-    const user = userEvent.setup();
-    render(<App />);
+    const user = await open();
     expect(rows()).toHaveLength(32);
 
     await user.type(screen.getByRole("searchbox"), "unit nine");
     expect(rows()).toHaveLength(4);
-    expect(screen.getByText("of 32 tracks", { exact: false })).toHaveTextContent("4 of 32 tracks");
 
-    await user.click(screen.getByRole("button", { name: "Clear filters" }));
-    await user.click(screen.getByRole("button", { name: /^8A,/ }));
-    expect(screen.getByRole("button", { name: /Stop showing only tracks that mix with 8A/ })).toBeInTheDocument();
+    await user.click(button("Clear filters"));
+    await user.click(button(/^8A,/));
+    expect(button(/Stop showing only tracks that mix with 8A/)).toBeInTheDocument();
     expect(rows().length).toBeLessThan(32);
   });
 
-  it("detects missing BPM and key", async () => {
-    const user = userEvent.setup();
-    render(<App />);
-    const detect = screen.getByRole("button", { name: /Detect BPM and key/ });
-    expect(detect).toHaveTextContent("3");
-    await user.click(detect);
-    expect(screen.getByRole("status")).toHaveTextContent("Detected BPM and key for 3 tracks.");
+  it("asks for a folder the first time and scans the one that was typed", async () => {
+    const scan = vi.fn(createDemoApi(0).scan);
+    const user = await open({
+      scan,
+      library: async () => ({ root: "", tracks: [], genres: [], undoable: 0 }),
+    });
+    expect(status()).toHaveTextContent("Type the path of your music folder");
+    expect(button("Scan")).toBeDisabled();
+    expect(button("Organize by genre")).toBeDisabled();
+
+    await user.type(screen.getByLabelText("Music folder"), "D:\\Sets{Enter}");
+    expect(scan).toHaveBeenCalledWith("D:\\Sets");
+  });
+
+  it("edits a track and goes back to the genre of the file", async () => {
+    const user = await open();
+    await user.click(button(/^Low Orbit/));
+    const editor = within(screen.getByRole("group", { name: "Edit Low Orbit" }));
+
+    await user.selectOptions(editor.getByLabelText("Energy"), "9");
+    const row = button(/^Low Orbit/).closest("tr")!;
+    expect(await within(row).findByLabelText("Energy 9 of 10")).toBeInTheDocument();
+
+    await user.clear(editor.getByLabelText("Genre"));
+    await user.type(editor.getByLabelText("Genre"), "Techno{Enter}");
+    await user.click(await editor.findByRole("button", { name: "Use the genre from the file" }));
+    await waitFor(() => expect(editor.getByLabelText("Genre")).toHaveValue("House"));
+  });
+
+  it("analyzes what is missing", async () => {
+    const user = await open();
+    expect(button(/Analyze audio/)).toHaveTextContent("3");
+    await user.click(button(/Analyze audio/));
+    await waitFor(() => expect(status()).toHaveTextContent("Analyzed 3 tracks."));
     expect(screen.queryByText("needs analysis")).not.toBeInTheDocument();
   });
+});
 
-  it("organizes by genre and undoes it", async () => {
-    const user = userEvent.setup();
-    render(<App />);
-    await user.click(screen.getByRole("button", { name: "Organize by genre" }));
-    await user.click(screen.getByRole("button", { name: /^Move \d+ files$/ }));
-    expect(screen.getByRole("status")).toHaveTextContent(/Moved \d+ files into 6 genre folders/);
+describe("organize", () => {
+  it("shows the moves, carries them out and undoes them", async () => {
+    const user = await open();
+    await user.click(button("Organize by genre"));
+    expect(screen.getByText(/show as missing there until you relocate them/)).toBeInTheDocument();
+    await user.click(button(/^Move \d+ files$/));
+    await waitFor(() => expect(status()).toHaveTextContent(/Moved \d+ files/));
     expect(screen.queryAllByText("Unsorted/")).toHaveLength(0);
 
-    await user.click(screen.getByRole("button", { name: "Undo organize" }));
-    expect(screen.getAllByText("Unsorted/").length).toBeGreaterThan(0);
+    await user.click(button("Undo organize"));
+    await waitFor(() => expect(screen.getAllByText("Unsorted/").length).toBeGreaterThan(0));
   });
 
-  it("copies only new and changed files to the drive", async () => {
-    const user = userEvent.setup();
-    render(<App />);
-    await user.click(screen.getByRole("button", { name: "Export to USB" }));
-    await user.click(screen.getByRole("button", { name: "Copy 31 files" }));
-    expect(screen.getByRole("status")).toHaveTextContent(/Copied 31 files .* to DJ USB \(E:\)/);
+  it("lists the files that could not be moved", async () => {
+    const job: Job = {
+      id: 1,
+      kind: "organize",
+      status: "done",
+      done: 2,
+      total: 2,
+      current: "",
+      error: null,
+      result: { moved: 1, errors: ["one.mp3: in use"] },
+    };
+    const user = await open({ organize: async () => job });
+    await user.click(button("Organize by genre"));
+    await user.click(button(/^Move \d+ files$/));
+    expect(await screen.findByText("1 problem")).toBeInTheDocument();
+    expect(screen.getByText("one.mp3: in use")).toBeInTheDocument();
+  });
+});
 
-    await user.click(screen.getByRole("button", { name: "Export to USB" }));
-    expect(screen.getByText("This drive already has every track. Nothing to copy.")).toBeInTheDocument();
+describe("export", () => {
+  it("copies only new and changed files to the drive", async () => {
+    const user = await open();
+    await user.click(button("Export to USB"));
+    await user.click(await screen.findByRole("button", { name: "Copy 31 files" }));
+    await waitFor(() => expect(status()).toHaveTextContent(/Copied 31 files .* to E:\\DJ Library/));
+
+    await user.click(button("Export to USB"));
+    expect(await screen.findByText(/already has every track/)).toBeInTheDocument();
+  });
+
+  it("does not start a copy that does not fit", async () => {
+    const user = await open();
+    await user.click(button("Export to USB"));
+    await user.click(await screen.findByRole("radio", { name: /BACKUP/ }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(/Pick another drive/);
+    expect(button(/^Copy/)).toBeDisabled();
+  });
+
+  it("looks again for a drive that was not connected", async () => {
+    const drives = vi.fn(createDemoApi(0).drives).mockResolvedValueOnce([]);
+    const user = await open({ drives });
+    await user.click(button("Export to USB"));
+    await screen.findByText(/No USB drive found/);
+    await user.click(button("Check again"));
+    expect(await screen.findByRole("radio", { name: /DJ USB/ })).toBeChecked();
+  });
+});
+
+describe("tasks", () => {
+  it("shows progress, can be stopped and picks up a task after a reload", async () => {
+    const running: Job = {
+      id: 1,
+      kind: "export",
+      status: "running",
+      done: 3,
+      total: 10,
+      current: "three.mp3",
+      result: null,
+      error: null,
+    };
+    let job: Job = running;
+    const cancel = vi.fn(async () => (job = { ...running, status: "cancelled" }));
+    const user = await open({ job: async () => job, cancel });
+
+    expect(screen.getByText("Copying files, 3 of 10")).toBeInTheDocument();
+    expect(button("Scan")).toBeDisabled();
+    await user.click(button("Stop"));
+    await waitFor(() => expect(status()).toHaveTextContent("Stopped after 3 of 10."));
+    expect(button("Scan")).toBeEnabled();
+  });
+
+  it("says when the backend is gone", async () => {
+    await open({ library: () => Promise.reject(new Error("Cannot reach DJ Organizer.")) });
+    expect(status()).toHaveTextContent("Cannot reach DJ Organizer.");
   });
 });

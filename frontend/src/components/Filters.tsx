@@ -26,7 +26,12 @@ export function Filters({ filters, genres, shown, total, onChange }: Props) {
     filters.energyMin !== null;
 
   return (
-    <form className="filters" role="search" aria-label="Filter the library" onSubmit={(e) => e.preventDefault()}>
+    <form
+      className="filters"
+      role="search"
+      aria-label="Filter the library"
+      onSubmit={(e) => e.preventDefault()}
+    >
       <label className="field field-search">
         <span className="field-label">Search</span>
         <input
@@ -38,7 +43,10 @@ export function Filters({ filters, genres, shown, total, onChange }: Props) {
       </label>
       <label className="field">
         <span className="field-label">Genre</span>
-        <select value={filters.genre ?? ""} onChange={(e) => set({ genre: e.target.value || null })}>
+        <select
+          value={filters.genre ?? ""}
+          onChange={(e) => set({ genre: e.target.value || null })}
+        >
           <option value="">All genres</option>
           {genres.map((genre) => (
             <option key={genre}>{genre}</option>
@@ -108,7 +116,14 @@ export function Filters({ filters, genres, shown, total, onChange }: Props) {
             type="button"
             className="link-button"
             onClick={() =>
-              onChange({ query: "", genre: null, bpmMin: null, bpmMax: null, compatibleWith: null, energyMin: null })
+              onChange({
+                query: "",
+                genre: null,
+                bpmMin: null,
+                bpmMax: null,
+                compatibleWith: null,
+                energyMin: null,
+              })
             }
           >
             Clear filters

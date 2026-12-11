@@ -68,12 +68,30 @@ export function keyColor(key: string): string {
 }
 
 const MUSICAL_NAMES: Record<CamelotKey, string> = {
-  "1A": "A♭ minor", "2A": "E♭ minor", "3A": "B♭ minor", "4A": "F minor",
-  "5A": "C minor", "6A": "G minor", "7A": "D minor", "8A": "A minor",
-  "9A": "E minor", "10A": "B minor", "11A": "F♯ minor", "12A": "D♭ minor",
-  "1B": "B major", "2B": "F♯ major", "3B": "D♭ major", "4B": "A♭ major",
-  "5B": "E♭ major", "6B": "B♭ major", "7B": "F major", "8B": "C major",
-  "9B": "G major", "10B": "D major", "11B": "A major", "12B": "E major",
+  "1A": "A♭ minor",
+  "2A": "E♭ minor",
+  "3A": "B♭ minor",
+  "4A": "F minor",
+  "5A": "C minor",
+  "6A": "G minor",
+  "7A": "D minor",
+  "8A": "A minor",
+  "9A": "E minor",
+  "10A": "B minor",
+  "11A": "F♯ minor",
+  "12A": "D♭ minor",
+  "1B": "B major",
+  "2B": "F♯ major",
+  "3B": "D♭ major",
+  "4B": "A♭ major",
+  "5B": "E♭ major",
+  "6B": "B♭ major",
+  "7B": "F major",
+  "8B": "C major",
+  "9B": "G major",
+  "10B": "D major",
+  "11B": "A major",
+  "12B": "E major",
 };
 
 export function musicalName(key: string): string | undefined {

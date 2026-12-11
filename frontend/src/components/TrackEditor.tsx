@@ -1,0 +1,104 @@
+import { useId, useState } from "react";
+import { ROLES, type Role, type Track, type TrackChanges } from "../lib/types";
+
+type Props = {
+  track: Track;
+  genres: string[];
+  onEdit: (id: string, changes: TrackChanges) => void;
+};
+
+/** What only the DJ knows about a track. Every change is saved on its own. */
+export function TrackEditor({ track, genres, onEdit }: Props) {
+  const listId = useId();
+  const edit = (changes: TrackChanges) => onEdit(track.id, changes);
+
+  return (
+    <div className="editor" role="group" aria-label={`Edit ${track.title}`}>
+      <label className="field">
+        <span className="field-label">Genre</span>
+        <SavedInput
+          key={track.genre}
+          value={track.genre}
+          list={listId}
+          onSave={(genre) => edit({ genre })}
+        />
+        <datalist id={listId}>
+          {genres.map((genre) => (
+            <option key={genre} value={genre} />
+          ))}
+        </datalist>
+      </label>
+      <label className="field">
+        <span className="field-label">Energy</span>
+        <select
+          value={track.energyEstimated || track.energy === null ? "" : track.energy}
+          onChange={(e) => edit({ energy: e.target.value ? Number(e.target.value) : null })}
+        >
+          <option value="">
+            {track.energyEstimated ? `Estimated (${track.energy})` : "Use the estimate"}
+          </option>
+          {Array.from({ length: 10 }, (_, index) => (
+            <option key={index} value={index + 1}>
+              {index + 1}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label className="field">
+        <span className="field-label">Role</span>
+        <select
+          value={track.role ?? ""}
+          onChange={(e) => edit({ role: (e.target.value || null) as Role | null })}
+        >
+          <option value="">None</option>
+          {ROLES.map((role) => (
+            <option key={role}>{role}</option>
+          ))}
+        </select>
+      </label>
+      <label className="field">
+        <span className="field-label">Vibe</span>
+        <SavedInput
+          key={track.vibe}
+          value={track.vibe}
+          placeholder="dark, groovy"
+          onSave={(vibe) => edit({ vibe })}
+        />
+      </label>
+      {track.genreManual && (
+        <button type="button" className="link-button" onClick={() => edit({ genre: "" })}>
+          Use the genre from the file
+        </button>
+      )}
+      <p className="editor-path">{track.path}</p>
+    </div>
+  );
+}
+
+type SavedInputProps = {
+  value: string;
+  list?: string;
+  placeholder?: string;
+  onSave: (value: string) => void;
+};
+
+/** Saves when it loses focus or on Enter; Escape brings the saved value back. */
+function SavedInput({ value, list, placeholder, onSave }: SavedInputProps) {
+  const [draft, setDraft] = useState(value);
+  return (
+    <input
+      type="text"
+      value={draft}
+      list={list}
+      placeholder={placeholder}
+      onChange={(e) => setDraft(e.target.value)}
+      onBlur={() => {
+        if (draft.trim() !== value) onSave(draft.trim());
+      }}
+      onKeyDown={(e) => {
+        if (e.key === "Enter") e.currentTarget.blur();
+        if (e.key === "Escape") setDraft(value);
+      }}
+    />
+  );
+}

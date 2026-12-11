@@ -11,22 +11,96 @@ export type Track = {
   /** Null until it is read from the tags or detected from the audio. */
   bpm: number | null;
   key: CamelotKey | null;
-  /** 1 (ambient) to 10 (peak time). */
-  energy: number;
+  /** What the audio analysis heard, also when the file's own tag is the value in use. */
+  bpmDetected: number | null;
+  keyDetected: CamelotKey | null;
+  /** 1 (calm) to 10 (peak time). */
+  energy: number | null;
+  /** True while the energy comes from the audio and not from the user. */
+  energyEstimated: boolean;
   genre: string;
+  genreManual: boolean;
   vibe: string;
-  role: Role;
+  role: Role | null;
   /** Path inside the music folder, with forward slashes: "Unsorted/track.mp3". */
   path: string;
-  sizeKb: number;
+  sizeBytes: number;
+  /** Whether the file is in the folder of its genre. */
+  inPlace: boolean;
 };
 
+export type TrackChanges = Partial<{
+  energy: number | null;
+  genre: string;
+  vibe: string;
+  role: Role | null;
+}>;
+
+export type Library = {
+  /** The music folder, empty until the first scan. */
+  root: string;
+  tracks: Track[];
+  /** Known genres, offered when correcting one. */
+  genres: string[];
+  /** How many files "Undo organize" would put back. */
+  undoable: number;
+};
+
+export type Move = { trackId: string; from: string; to: string };
+export type OrganizePlan = { planId: string; moves: Move[] };
+
 export type Drive = {
-  id: string;
+  serial: string;
   label: string;
-  letter: string;
-  fileSystem: "FAT32" | "exFAT" | "NTFS";
-  freeKb: number;
-  /** Files already on the drive, by path inside the export folder, with their size. */
-  files: Record<string, number>;
+  root: string;
+  fileSystem: string;
+  free: number;
+  /** Folder on the drive that receives the copy. */
+  dest: string;
+};
+
+export type ExportPlan = {
+  copy: { path: string; size: number; status: "new" | "changed" }[];
+  same: number;
+  bytes: number;
+  needed: number;
+  free: number;
+  fits: boolean;
+  tooBig: string[];
+  /** Tracks that are only on the drive. They are never deleted. */
+  extra: number;
+};
+
+type JobResults = {
+  scan: { total: number; added: number; updated: number; moved: number; removed: number };
+  analyze: { total: number; analyzed: number; errors: string[] };
+  organize: { moved: number; errors: string[] };
+  undo: { restored: number; errors: string[] };
+  export: { copied: number; bytes: number; errors: string[]; dest: string };
+};
+export type JobKind = keyof JobResults;
+
+type JobBase = { id: number; done: number; total: number; current: string };
+export type Job = JobBase &
+  (
+    | { status: "idle"; kind: null; result: null; error: null }
+    | { status: "running" | "cancelled"; kind: JobKind; result: null; error: null }
+    | { status: "failed"; kind: JobKind; result: null; error: string }
+    | { [K in JobKind]: { status: "done"; kind: K; result: JobResults[K]; error: null } }[JobKind]
+  );
+
+/** What the interface needs, served by the Python backend or by the in-browser demo. */
+export type Api = {
+  library(): Promise<Library>;
+  job(): Promise<Job>;
+  cancel(): Promise<Job>;
+  scan(folder: string): Promise<Job>;
+  analyze(): Promise<Job>;
+  updateTrack(id: string, changes: TrackChanges): Promise<Library>;
+  organizePlan(): Promise<OrganizePlan>;
+  organize(planId: string): Promise<Job>;
+  undoOrganize(): Promise<Job>;
+  drives(): Promise<Drive[]>;
+  exportPlan(serial: string): Promise<ExportPlan>;
+  export(serial: string): Promise<Job>;
 };

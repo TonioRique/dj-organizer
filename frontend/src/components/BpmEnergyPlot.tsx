@@ -21,14 +21,16 @@ export function BpmEnergyPlot({ tracks, visible, selectedId, onSelect }: Props) 
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [width, setWidth] = useState(320);
   const height = 210;
-  const placed = tracks.filter((track) => track.bpm !== null);
+  const placed = tracks.filter((track) => track.bpm !== null && track.energy !== null);
   const bpms = placed.map((track) => track.bpm!);
   const bpmMin = Math.floor((Math.min(...bpms, 120) - 3) / 5) * 5;
   const bpmMax = Math.ceil((Math.max(...bpms, 130) + 3) / 5) * 5;
 
-  const x = (bpm: number) => PAD.left + ((bpm - bpmMin) / (bpmMax - bpmMin)) * (width - PAD.left - PAD.right);
+  const x = (bpm: number) =>
+    PAD.left + ((bpm - bpmMin) / (bpmMax - bpmMin)) * (width - PAD.left - PAD.right);
   const y = (energy: number) =>
-    PAD.top + (1 - (energy - ENERGY.min) / (ENERGY.max - ENERGY.min)) * (height - PAD.top - PAD.bottom);
+    PAD.top +
+    (1 - (energy - ENERGY.min) / (ENERGY.max - ENERGY.min)) * (height - PAD.top - PAD.bottom);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -65,7 +67,8 @@ export function BpmEnergyPlot({ tracks, visible, selectedId, onSelect }: Props) 
       context.moveTo(x(bpm) + 0.5, PAD.top);
       context.lineTo(x(bpm) + 0.5, height - PAD.bottom);
       context.stroke();
-      if ((bpm - bpmMin) % 10 === 0) context.fillText(String(bpm), x(bpm), height - PAD.bottom + 16);
+      if ((bpm - bpmMin) % 10 === 0)
+        context.fillText(String(bpm), x(bpm), height - PAD.bottom + 16);
     }
     context.textAlign = "right";
     for (const energy of [1, 4, 7, 10]) {
@@ -77,12 +80,14 @@ export function BpmEnergyPlot({ tracks, visible, selectedId, onSelect }: Props) 
     }
 
     // Faint tracks first so the matching ones sit on top.
-    const ordered = [...placed].sort((a, b) => Number(visible.has(a.id)) - Number(visible.has(b.id)));
+    const ordered = [...placed].sort(
+      (a, b) => Number(visible.has(a.id)) - Number(visible.has(b.id)),
+    );
     for (const track of ordered) {
       const shown = visible.has(track.id);
       context.globalAlpha = shown ? 1 : 0.22;
       context.beginPath();
-      context.arc(x(track.bpm!), y(track.energy), shown ? 6 : 4.5, 0, Math.PI * 2);
+      context.arc(x(track.bpm!), y(track.energy!), shown ? 6 : 4.5, 0, Math.PI * 2);
       context.fillStyle = track.key ? keyColor(track.key) : rule;
       context.fill();
       context.strokeStyle = ink;
@@ -93,7 +98,7 @@ export function BpmEnergyPlot({ tracks, visible, selectedId, onSelect }: Props) 
     const selected = placed.find((track) => track.id === selectedId);
     if (selected) {
       context.beginPath();
-      context.arc(x(selected.bpm!), y(selected.energy), 11, 0, Math.PI * 2);
+      context.arc(x(selected.bpm!), y(selected.energy!), 11, 0, Math.PI * 2);
       context.strokeStyle = signal;
       context.lineWidth = 3;
       context.stroke();
@@ -107,7 +112,7 @@ export function BpmEnergyPlot({ tracks, visible, selectedId, onSelect }: Props) 
     let best: { id: string; distance: number } | null = null;
     for (const track of placed) {
       if (!visible.has(track.id)) continue;
-      const distance = Math.hypot(x(track.bpm!) - px, y(track.energy) - py);
+      const distance = Math.hypot(x(track.bpm!) - px, y(track.energy!) - py);
       if (distance < 14 && (!best || distance < best.distance)) best = { id: track.id, distance };
     }
     if (best) onSelect(best.id);

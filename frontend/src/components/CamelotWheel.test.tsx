@@ -7,7 +7,19 @@ import { CamelotWheel } from "./CamelotWheel";
 
 function Harness() {
   const [selected, setSelected] = useState<CamelotKey | null>(null);
-  return <CamelotWheel counts={new Map([["8A", 3], ["9A", 1]])} selected={selected} current={null} onSelect={setSelected} />;
+  return (
+    <CamelotWheel
+      counts={
+        new Map([
+          ["8A", 3],
+          ["9A", 1],
+        ])
+      }
+      selected={selected}
+      current={null}
+      onSelect={setSelected}
+    />
+  );
 }
 
 describe("CamelotWheel", () => {

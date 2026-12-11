@@ -1,98 +1,139 @@
 import { useState } from "react";
-import { formatSize, planExport, type ExportStatus } from "../lib/library";
-import type { Drive, Track } from "../lib/types";
+import { useRequest } from "../hooks/useRequest";
+import { formatSize, plural } from "../lib/library";
+import type { Api, Drive, ExportPlan } from "../lib/types";
 import { Dialog } from "./Dialog";
 
 type Props = {
-  open: boolean;
-  tracks: Track[];
-  drives: Drive[];
-  progress: number | null;
-  onCopy: (driveId: string) => void;
+  api: Api;
+  onConfirm: (serial: string) => void;
   onClose: () => void;
 };
 
-const STATUS_LABEL: Record<ExportStatus, string> = {
-  new: "New on the drive",
-  changed: "Changed since the last copy",
-  same: "Already there",
-};
-
-export function ExportDialog({ open, tracks, drives, progress, onCopy, onClose }: Props) {
-  const [driveId, setDriveId] = useState(drives[0]?.id ?? "");
-  const drive = drives.find((d) => d.id === driveId) ?? drives[0];
-  if (!drive) return null;
-
-  const plan = planExport(tracks, drive);
-  const count = (status: ExportStatus) => plan.items.filter((item) => item.status === status).length;
-  const toCopy = count("new") + count("changed");
-  const copying = progress !== null;
+export function ExportDialog({ api, onConfirm, onClose }: Props) {
+  const [attempt, setAttempt] = useState(0);
+  const [chosen, setChosen] = useState<string | null>(null);
+  const drives = useRequest(`drives ${attempt}`, api.drives);
+  // The drive used last time comes first.
+  const drive = drives.data?.find((d) => d.serial === chosen) ?? drives.data?.[0];
+  const plan = useRequest<ExportPlan | null>(`plan ${attempt} ${drive?.serial}`, async () =>
+    drive ? api.exportPlan(drive.serial) : null,
+  );
+  const toCopy = plan.data?.copy.length ?? 0;
+  const error = drives.error ?? plan.error;
 
   return (
     <Dialog
-      open={open}
       title="Export to USB"
-      onClose={copying ? () => undefined : onClose}
+      onClose={onClose}
       footer={
         <>
-          <button type="button" className="button" onClick={onClose} disabled={copying}>
-            {toCopy === 0 ? "Close" : "Cancel"}
+          <button type="button" className="button" onClick={onClose}>
+            {plan.data && toCopy === 0 ? "Close" : "Cancel"}
           </button>
           <button
             type="button"
             className="button button-primary"
-            disabled={copying || toCopy === 0 || !plan.fitsOnDrive}
-            onClick={() => onCopy(drive.id)}
+            disabled={!drive || !plan.data?.fits || toCopy === 0}
+            onClick={() => drive && onConfirm(drive.serial)}
           >
-            {copying ? "Copying…" : `Copy ${toCopy} ${toCopy === 1 ? "file" : "files"}`}
+            Copy {plural(toCopy, "file")}
           </button>
         </>
       }
     >
-      <fieldset className="drives" disabled={copying}>
-        <legend className="field-label">Drive</legend>
-        {drives.map((d) => (
-          <label key={d.id} className="drive">
-            <input type="radio" name="drive" value={d.id} checked={d.id === drive.id} onChange={() => setDriveId(d.id)} />
-            <span className="drive-name">
-              {d.label} ({d.letter})
-            </span>
-            <span className="drive-meta">
-              {d.fileSystem}, {formatSize(d.freeKb)} free
-            </span>
-          </label>
-        ))}
-      </fieldset>
+      {drives.data && drives.data.length > 0 && (
+        <fieldset className="drives">
+          <legend className="field-label">Drive</legend>
+          {drives.data.map((d) => (
+            <label key={d.serial} className="drive">
+              <input
+                type="radio"
+                name="drive"
+                value={d.serial}
+                checked={d.serial === drive?.serial}
+                onChange={() => setChosen(d.serial)}
+              />
+              <span className="drive-name">
+                {d.label || "Unnamed drive"} ({d.root.slice(0, 2)})
+              </span>
+              <span className="drive-meta">
+                {d.fileSystem}, {formatSize(d.free)} free
+              </span>
+            </label>
+          ))}
+        </fieldset>
+      )}
 
+      {error ? (
+        <p className="dialog-lead warning" role="alert">
+          {error}
+        </p>
+      ) : drives.data?.length === 0 ? (
+        <p className="dialog-lead">No USB drive found. Connect one and check again.</p>
+      ) : drive && plan.data ? (
+        <PlanSummary drive={drive} plan={plan.data} />
+      ) : (
+        <p className="dialog-lead">Comparing your library with the drive…</p>
+      )}
+
+      {(error || drives.data?.length === 0) && (
+        <div>
+          <button type="button" className="button" onClick={() => setAttempt((n) => n + 1)}>
+            Check again
+          </button>
+        </div>
+      )}
+    </Dialog>
+  );
+}
+
+function PlanSummary({ drive, plan }: { drive: Drive; plan: ExportPlan }) {
+  const isNew = plan.copy.filter((item) => item.status === "new").length;
+  const counts = [
+    { status: "new", label: "New on the drive", count: isNew },
+    { status: "changed", label: "Changed since the last copy", count: plan.copy.length - isNew },
+    { status: "same", label: "Already there", count: plan.same },
+  ];
+  return (
+    <>
       <dl className="export-summary">
-        {(["new", "changed", "same"] as const).map((status) => (
+        {counts.map(({ status, label, count }) => (
           <div key={status} data-status={status}>
-            <dt>{STATUS_LABEL[status]}</dt>
-            <dd>{count(status)}</dd>
+            <dt>{label}</dt>
+            <dd>{count}</dd>
           </div>
         ))}
       </dl>
-
-      {copying ? (
-        <div className="progress-block">
-          <progress max={1} value={progress} aria-label="Copying files" />
-          <p>
-            {Math.round(progress * toCopy)} of {toCopy} files copied
-          </p>
-        </div>
-      ) : toCopy === 0 ? (
-        <p className="dialog-lead">This drive already has every track. Nothing to copy.</p>
-      ) : plan.fitsOnDrive ? (
-        <p className="dialog-lead">
-          {formatSize(plan.toCopyKb)} to copy. Files that are only on the drive stay where they are; nothing on it is
-          deleted.
-        </p>
-      ) : (
+      {!plan.fits ? (
         <p className="dialog-lead warning" role="alert">
-          {drive.label} has {formatSize(drive.freeKb)} free and this copy needs {formatSize(plan.toCopyKb)}. Pick
-          another drive or free some space on it.
+          This copy needs {formatSize(plan.needed)} and the drive has {formatSize(plan.free)} free.
+          Pick another drive or free some space on it.
+        </p>
+      ) : plan.copy.length === 0 ? (
+        <p className="dialog-lead">This drive already has every track. Nothing to copy.</p>
+      ) : (
+        <p className="dialog-lead">
+          {formatSize(plan.bytes)} to copy into <strong>{drive.dest}</strong>. Nothing on the drive
+          is deleted.
         </p>
       )}
-    </Dialog>
+      {plan.extra > 0 && (
+        <p className="note">
+          {plural(plan.extra, "track")} on the drive {plan.extra === 1 ? "is" : "are"} not in the
+          library, or {plan.extra === 1 ? "is" : "are"} in another folder there. Files you organized
+          after the last export appear twice until you delete the old copies.
+        </p>
+      )}
+      {plan.tooBig.length > 0 && (
+        <p className="note">
+          Skipped, because FAT32 does not take files over 4 GB: {plan.tooBig.join(", ")}
+        </p>
+      )}
+      <p className="note">
+        This copies the music files. Rekordbox playlists, beat grids and hot cues are not included;
+        for those, export the drive from Rekordbox.
+      </p>
+    </>
   );
 }

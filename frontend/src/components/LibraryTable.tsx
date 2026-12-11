@@ -1,14 +1,18 @@
-import type { CSSProperties } from "react";
+import { Fragment, type CSSProperties } from "react";
 import { keyColor, musicalName } from "../lib/camelot";
 import { folderOf, type Sort, type SortKey } from "../lib/library";
-import type { Track } from "../lib/types";
+import type { Track, TrackChanges } from "../lib/types";
+import { TrackEditor } from "./TrackEditor";
 
 type Props = {
   tracks: Track[];
+  /** Offered when correcting a genre. */
+  genres: string[];
   sort: Sort;
   selectedId: string | null;
   onSort: (sort: Sort) => void;
   onSelect: (id: string) => void;
+  onEdit: (id: string, changes: TrackChanges) => void;
   onClearFilters: () => void;
 };
 
@@ -22,7 +26,26 @@ const COLUMNS: { key: SortKey | null; label: string; className?: string }[] = [
   { key: null, label: "Role", className: "col-role" },
 ];
 
-export function LibraryTable({ tracks, sort, selectedId, onSort, onSelect, onClearFilters }: Props) {
+/** Worth a look: the file's tag says one thing and the audio another. */
+function Disagrees({ detected }: { detected: string }) {
+  const text = `The audio sounds like ${detected}`;
+  return (
+    <span className="disagrees" role="img" aria-label={text} title={text}>
+      ≠
+    </span>
+  );
+}
+
+export function LibraryTable({
+  tracks,
+  genres,
+  sort,
+  selectedId,
+  onSort,
+  onSelect,
+  onEdit,
+  onClearFilters,
+}: Props) {
   if (tracks.length === 0) {
     return (
       <div className="empty">
@@ -46,7 +69,9 @@ export function LibraryTable({ tracks, sort, selectedId, onSort, onSelect, onCle
                   key={column.label}
                   scope="col"
                   className={column.className}
-                  aria-sort={sorted ? (sort.direction === "asc" ? "ascending" : "descending") : undefined}
+                  aria-sort={
+                    sorted ? (sort.direction === "asc" ? "ascending" : "descending") : undefined
+                  }
                 >
                   {column.key ? (
                     <button
@@ -76,48 +101,85 @@ export function LibraryTable({ tracks, sort, selectedId, onSort, onSelect, onCle
           {tracks.map((track) => {
             const selected = track.id === selectedId;
             return (
-              <tr key={track.id} aria-selected={selected} data-selected={selected || undefined}>
-                <td className="col-num">
-                  {track.bpm ?? <span className="missing">needs analysis</span>}
-                </td>
-                <td className="col-key">
-                  {track.key ? (
-                    <span
-                      className="key"
-                      style={{ "--key-color": keyColor(track.key) } as CSSProperties}
-                      title={musicalName(track.key)}
+              <Fragment key={track.id}>
+                <tr data-selected={selected || undefined}>
+                  <td className="col-num">
+                    {track.bpm ?? <span className="missing">needs analysis</span>}
+                    {track.bpm !== null &&
+                      track.bpmDetected !== null &&
+                      Math.abs(track.bpm - track.bpmDetected) >= 0.6 && (
+                        <Disagrees detected={`${track.bpmDetected} BPM`} />
+                      )}
+                  </td>
+                  <td className="col-key">
+                    {track.key ? (
+                      <span
+                        className="key"
+                        style={{ "--key-color": keyColor(track.key) } as CSSProperties}
+                        title={musicalName(track.key)}
+                      >
+                        {track.key}
+                      </span>
+                    ) : (
+                      <span className="missing">—</span>
+                    )}
+                    {track.key && track.keyDetected && track.key !== track.keyDetected && (
+                      <Disagrees detected={track.keyDetected} />
+                    )}
+                  </td>
+                  <td className="col-energy">
+                    {track.energy === null ? (
+                      <span className="missing">—</span>
+                    ) : (
+                      <span
+                        className="energy"
+                        role="img"
+                        data-estimated={track.energyEstimated || undefined}
+                        title={track.energyEstimated ? "Estimated from the audio" : undefined}
+                        aria-label={`Energy ${track.energy} of 10${track.energyEstimated ? ", estimated" : ""}`}
+                      >
+                        <span
+                          className="energy-bar"
+                          style={{ "--energy": track.energy } as CSSProperties}
+                        />
+                        <span aria-hidden="true">{track.energy}</span>
+                      </span>
+                    )}
+                  </td>
+                  <td>
+                    <button
+                      type="button"
+                      className="track"
+                      aria-expanded={selected}
+                      onClick={() => onSelect(track.id)}
                     >
-                      {track.key}
+                      <span className="track-title">{track.title}</span>
+                      <span className="track-artist">{track.artist}</span>
+                    </button>
+                  </td>
+                  <td className="col-genre">
+                    <span className="genre">{track.genre}</span>
+                    <span className="folder" data-unsorted={!track.inPlace || undefined}>
+                      {folderOf(track.path) || "."}/
                     </span>
-                  ) : (
-                    <span className="missing">—</span>
-                  )}
-                </td>
-                <td className="col-energy">
-                  <span className="energy" aria-label={`Energy ${track.energy} of 10`}>
-                    <span className="energy-bar" style={{ "--energy": track.energy } as CSSProperties} />
-                    <span aria-hidden="true">{track.energy}</span>
-                  </span>
-                </td>
-                <td>
-                  <button type="button" className="track" aria-pressed={selected} onClick={() => onSelect(track.id)}>
-                    <span className="track-title">{track.title}</span>
-                    <span className="track-artist">{track.artist}</span>
-                  </button>
-                </td>
-                <td className="col-genre">
-                  <span className="genre">{track.genre}</span>
-                  <span className="folder" data-unsorted={folderOf(track.path) !== track.genre || undefined}>
-                    {folderOf(track.path)}/
-                  </span>
-                </td>
-                <td className="col-vibe">{track.vibe}</td>
-                <td className="col-role">
-                  <span className="role" data-role={track.role}>
-                    {track.role}
-                  </span>
-                </td>
-              </tr>
+                  </td>
+                  <td className="col-vibe">{track.vibe}</td>
+                  <td className="col-role">
+                    {track.role && (
+                      <span className="role" data-role={track.role}>
+                        {track.role}
+                      </span>
+                    )}
+                  </td>
+                </tr>
+                {selected && (
+                  <tr className="editor-row">
+                    <td colSpan={COLUMNS.length}>
+                      <TrackEditor track={track} genres={genres} onEdit={onEdit} />
+                    </td>
+                  </tr>
+                )}
+              </Fragment>
             );
           })}
         </tbody>

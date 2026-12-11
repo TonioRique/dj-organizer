@@ -1,5 +1,5 @@
 import { compatibleKeys, type CamelotKey } from "./camelot";
-import type { Drive, Track } from "./types";
+import type { Track } from "./types";
 
 export type Filters = {
   query: string;
@@ -21,7 +21,10 @@ export const EMPTY_FILTERS: Filters = {
 };
 
 function normalize(text: string): string {
-  return text.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase();
+  return text
+    .normalize("NFD")
+    .replace(/\p{Diacritic}/gu, "")
+    .toLowerCase();
 }
 
 export function filterTracks(tracks: Track[], filters: Filters): Track[] {
@@ -37,7 +40,8 @@ export function filterTracks(tracks: Track[], filters: Filters): Track[] {
     if (filters.bpmMin !== null && (track.bpm === null || track.bpm < filters.bpmMin)) return false;
     if (filters.bpmMax !== null && (track.bpm === null || track.bpm > filters.bpmMax)) return false;
     if (compatible && (track.key === null || !compatible.has(track.key))) return false;
-    if (filters.energyMin !== null && track.energy < filters.energyMin) return false;
+    if (filters.energyMin !== null && (track.energy === null || track.energy < filters.energyMin))
+      return false;
     return true;
   });
 }
@@ -60,7 +64,7 @@ export function sortTracks(tracks: Track[], sort: Sort): Track[] {
       case "key":
         return keyOrder(track);
       case "energy":
-        return track.energy;
+        return track.energy ?? Number.POSITIVE_INFINITY;
       case "title":
         return normalize(track.title);
       case "genre":
@@ -101,81 +105,16 @@ export function fileNameOf(path: string): string {
   return path.slice(path.lastIndexOf("/") + 1);
 }
 
-export type Move = { trackId: string; from: string; to: string };
-
-/** Where each file goes so that every genre has its own folder. Files already in place are left out. */
-export function planOrganize(tracks: Track[]): Move[] {
-  return tracks
-    .map((track) => ({ trackId: track.id, from: track.path, to: `${track.genre}/${fileNameOf(track.path)}` }))
-    .filter((move) => move.from !== move.to)
-    .sort((a, b) => a.to.localeCompare(b.to));
+export function needsAnalysis(track: Track): boolean {
+  return track.bpm === null || track.key === null || track.energy === null;
 }
 
-export function applyMoves(tracks: Track[], moves: Move[]): Track[] {
-  const destination = new Map(moves.map((move) => [move.trackId, move.to]));
-  return tracks.map((track) => {
-    const to = destination.get(track.id);
-    return to ? { ...track, path: to } : track;
-  });
+export function formatSize(bytes: number): string {
+  if (bytes >= 1024 ** 3) return `${(bytes / 1024 ** 3).toFixed(1)} GB`;
+  if (bytes >= 1024 ** 2) return `${(bytes / 1024 ** 2).toFixed(1)} MB`;
+  return `${Math.round(bytes / 1024)} KB`;
 }
 
-export function reverseMoves(moves: Move[]): Move[] {
-  return moves.map((move) => ({ trackId: move.trackId, from: move.to, to: move.from }));
-}
-
-export type ExportStatus = "new" | "changed" | "same";
-export type ExportItem = { path: string; sizeKb: number; status: ExportStatus };
-
-export type ExportPlan = {
-  items: ExportItem[];
-  toCopyKb: number;
-  fitsOnDrive: boolean;
-};
-
-/** Compares the library with what is on the drive. Nothing on the drive is ever deleted. */
-export function planExport(tracks: Track[], drive: Drive): ExportPlan {
-  const items = tracks
-    .map<ExportItem>((track) => {
-      const existing = drive.files[track.path];
-      const status: ExportStatus =
-        existing === undefined ? "new" : existing === track.sizeKb ? "same" : "changed";
-      return { path: track.path, sizeKb: track.sizeKb, status };
-    })
-    .sort((a, b) => a.path.localeCompare(b.path));
-
-  // A changed file replaces the old copy, so it only needs the difference in size.
-  const toCopyKb = items.reduce((total, item) => {
-    if (item.status === "new") return total + item.sizeKb;
-    if (item.status === "changed") return total + Math.max(0, item.sizeKb - (drive.files[item.path] ?? 0));
-    return total;
-  }, 0);
-
-  return { items, toCopyKb, fitsOnDrive: toCopyKb <= drive.freeKb };
-}
-
-export function applyExport(drive: Drive, plan: ExportPlan): Drive {
-  const files = { ...drive.files };
-  for (const item of plan.items) files[item.path] = item.sizeKb;
-  return { ...drive, files, freeKb: drive.freeKb - plan.toCopyKb };
-}
-
-/**
- * Stand-in for audio analysis in the demo: a stable value per track, so the same
- * track always gets the same result. The desktop app reads the audio instead.
- */
-export function detectFor(track: Track): Pick<Track, "bpm" | "key"> {
-  let hash = 0;
-  for (const char of track.id + track.title) hash = (hash * 31 + char.charCodeAt(0)) >>> 0;
-  const number = (hash % 12) + 1;
-  const mode = hash % 2 === 0 ? "A" : "B";
-  return {
-    bpm: track.bpm ?? 120 + (hash % 14),
-    key: track.key ?? (`${number}${mode}` as CamelotKey),
-  };
-}
-
-export function formatSize(kb: number): string {
-  if (kb >= 1_000_000) return `${(kb / 1_000_000).toFixed(1)} GB`;
-  if (kb >= 1_000) return `${(kb / 1_000).toFixed(1)} MB`;
-  return `${kb} KB`;
+export function plural(count: number, noun: string): string {
+  return `${count} ${noun}${count === 1 ? "" : "s"}`;
 }

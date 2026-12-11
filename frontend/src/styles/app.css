@@ -114,13 +114,20 @@ select {
 .source {
   grid-area: source;
   display: grid;
-  gap: 2px;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 2px var(--space-2);
   min-width: 0;
 }
 
+.source .field-label {
+  grid-column: 1 / -1;
+}
+
 .source-path {
-  display: block;
+  min-width: 0;
+  min-height: 38px;
   padding: 6px 10px;
+  border: 0;
   background: var(--sunken);
   border-radius: var(--radius-control);
   box-shadow: inset 0 1px 2px rgb(0 0 0 / 0.12);
@@ -155,6 +162,23 @@ select {
   width: 160px;
 }
 
+.status-file {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.status [data-error] {
+  color: var(--danger);
+  font-weight: 600;
+}
+
+.problems ul {
+  margin: var(--space-2) 0 0;
+  padding-left: var(--space-4);
+}
+
 /* Controls */
 
 .field-label {
@@ -172,7 +196,9 @@ select {
   border: 1px solid #b3b8bd;
   border-radius: var(--radius-control);
   background: linear-gradient(var(--surface-raised), #eceef0);
-  box-shadow: var(--bevel), 0 1px 1px rgb(0 0 0 / 0.08);
+  box-shadow:
+    var(--bevel),
+    0 1px 1px rgb(0 0 0 / 0.08);
   font-weight: 600;
   cursor: pointer;
 }
@@ -195,7 +221,9 @@ select {
   background: var(--ink);
   border-color: var(--ink);
   color: #fff;
-  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.12), 0 1px 1px rgb(0 0 0 / 0.2);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.12),
+    0 1px 1px rgb(0 0 0 / 0.2);
 }
 
 .button-primary:hover:not(:disabled) {
@@ -237,6 +265,7 @@ select {
 }
 
 input[type="search"],
+input[type="text"],
 input[type="number"],
 select {
   min-height: 38px;
@@ -344,7 +373,9 @@ progress::-moz-progress-bar {
   fill: var(--key-color);
   stroke: var(--surface);
   stroke-width: 2;
-  transition: opacity 160ms ease, fill 160ms ease;
+  transition:
+    opacity 160ms ease,
+    fill 160ms ease;
 }
 
 .wheel-key[data-empty] .wheel-key-fill {
@@ -585,11 +616,16 @@ progress::-moz-progress-bar {
 
 .tracks tr[data-selected] td {
   background: #fdf1dc;
-  box-shadow: inset 0 1px 0 var(--signal), inset 0 -1px 0 var(--signal);
+  box-shadow:
+    inset 0 1px 0 var(--signal),
+    inset 0 -1px 0 var(--signal);
 }
 
 .tracks tr[data-selected] td:first-child {
-  box-shadow: inset 4px 0 0 var(--signal), inset 0 1px 0 var(--signal), inset 0 -1px 0 var(--signal);
+  box-shadow:
+    inset 4px 0 0 var(--signal),
+    inset 0 1px 0 var(--signal),
+    inset 0 -1px 0 var(--signal);
 }
 
 .tracks tbody tr:hover td {
@@ -742,6 +778,46 @@ progress::-moz-progress-bar {
   border-color: var(--ink-muted);
 }
 
+.disagrees {
+  margin-left: 4px;
+  font-size: 0.9rem;
+  font-stretch: 100%;
+  color: var(--signal-ink);
+  cursor: help;
+}
+
+.energy[data-estimated] .energy-bar::after {
+  opacity: 0.5;
+}
+
+.tracks .editor-row td {
+  padding: 0 var(--space-3) var(--space-3);
+  background: #fdf1dc;
+}
+
+.tracks .editor-row:hover td {
+  background: #fdf1dc;
+}
+
+.editor {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-3);
+  padding-top: var(--space-2);
+}
+
+.editor .link-button {
+  min-height: 38px;
+}
+
+.editor-path {
+  flex-basis: 100%;
+  font-size: 0.8rem;
+  color: var(--ink-muted);
+  overflow-wrap: anywhere;
+}
+
 .empty {
   display: grid;
   justify-items: start;
@@ -788,6 +864,12 @@ progress::-moz-progress-bar {
 .dialog-lead {
   color: var(--ink-muted);
   max-width: 62ch;
+}
+
+.note {
+  max-width: 62ch;
+  font-size: 0.87rem;
+  color: var(--ink-muted);
 }
 
 .dialog-lead.warning {
@@ -921,16 +1003,6 @@ progress::-moz-progress-bar {
 
 .export-summary [data-status="new"] {
   box-shadow: inset 0 3px 0 var(--signal);
-}
-
-.progress-block {
-  display: grid;
-  gap: var(--space-2);
-}
-
-.progress-block progress {
-  width: 100%;
-  height: 10px;
 }
 
 .footer {
