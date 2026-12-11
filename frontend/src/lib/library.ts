@@ -9,6 +9,8 @@ export type Filters = {
   /** Show only tracks that mix harmonically with this key. */
   compatibleWith: CamelotKey | null;
   energyMin: number | null;
+  /** Show only tracks that still miss a BPM, a key or an energy. */
+  notAnalyzed: boolean;
 };
 
 export const EMPTY_FILTERS: Filters = {
@@ -18,6 +20,7 @@ export const EMPTY_FILTERS: Filters = {
   bpmMax: null,
   compatibleWith: null,
   energyMin: null,
+  notAnalyzed: false,
 };
 
 function normalize(text: string): string {
@@ -42,6 +45,7 @@ export function filterTracks(tracks: Track[], filters: Filters): Track[] {
     if (compatible && (track.key === null || !compatible.has(track.key))) return false;
     if (filters.energyMin !== null && (track.energy === null || track.energy < filters.energyMin))
       return false;
+    if (filters.notAnalyzed && !needsAnalysis(track)) return false;
     return true;
   });
 }

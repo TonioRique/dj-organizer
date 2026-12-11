@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "./api/http";
@@ -153,12 +153,35 @@ describe("library", () => {
     await waitFor(() => expect(editor.getByLabelText("Genre")).toHaveValue("House"));
   });
 
-  it("analyzes what is missing", async () => {
-    const user = await open();
-    expect(button(/Analyze audio/)).toHaveTextContent("3");
-    await user.click(button(/Analyze audio/));
+  it("suggests the tracks not analyzed yet, shows them and analyzes only those", async () => {
+    const api = createDemoApi(0);
+    const analyze = vi.fn(api.analyze);
+    const user = await open({ ...api, analyze });
+    const note = within(screen.getByRole("note"));
+    expect(note.getByText(/3 tracks have not been analyzed yet:/)).toHaveTextContent(
+      /Static Bloom|Three A\.M\. Logic|Orchard Lights/,
+    );
+
+    await user.click(note.getByRole("button", { name: "Show them" }));
+    expect(rows()).toHaveLength(3);
+    expect(screen.getByRole("checkbox", { name: "Only tracks not analyzed yet" })).toBeChecked();
+
+    await user.click(note.getByRole("button", { name: "Analyze 3 tracks" }));
     await waitFor(() => expect(status()).toHaveTextContent("Analyzed 3 tracks."));
+    expect(analyze).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole("note")).not.toBeInTheDocument();
     expect(screen.queryByText("needs analysis")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^Analyze/ })).not.toBeInTheDocument();
+  });
+
+  it("sets the volume and remembers it", async () => {
+    const user = await open();
+    const slider = screen.getByRole("slider", { name: "Volume" });
+    expect(slider).toHaveValue("50");
+    await user.click(button("Português"));
+    fireEvent.change(slider, { target: { value: "48" } });
+    expect(slider).toHaveValue("48");
+    expect(localStorage.getItem("dj-organizer:volume")).toBe("0.48");
   });
 });
 

@@ -28,6 +28,8 @@ export type PlayerState = {
   position: number;
   /** Seconds; 0 while unknown. */
   length: number;
+  /** 0 to 1, for the deck and the previews alike. Kept in this browser. */
+  volume: number;
   previewId: string | null;
   /** True while the preview is actually making sound. */
   audible: boolean;
@@ -75,7 +77,20 @@ function reverse(buffer: AudioBuffer, from: number, to: number): AudioBuffer {
   return result;
 }
 
-const INITIAL: PlayerState = {
+const VOLUME_KEY = "dj-organizer:volume";
+/** Quieter than full scale: tracks are mastered loud, and this plays next to other apps. */
+const DEFAULT_VOLUME = 0.5;
+
+function savedVolume(): number {
+  try {
+    const value = Number.parseFloat(localStorage.getItem(VOLUME_KEY) ?? "");
+    return Number.isFinite(value) ? Math.min(1, Math.max(0, value)) : DEFAULT_VOLUME;
+  } catch {
+    return DEFAULT_VOLUME;
+  }
+}
+
+const INITIAL: Omit<PlayerState, "volume"> = {
   soundOn: false,
   deckId: null,
   status: "idle",
@@ -93,7 +108,7 @@ const INITIAL: PlayerState = {
  * second, only redraws what shows it.
  */
 export class Player {
-  private state: PlayerState = INITIAL;
+  private state: PlayerState = { ...INITIAL, volume: savedVolume() };
   private readonly listeners = new Set<() => void>();
   private ctx: AudioContext | null = null;
   private master: GainNode | null = null;
@@ -150,7 +165,7 @@ export class Player {
       if (!Context) return null;
       this.ctx = new Context();
       this.master = this.ctx.createGain();
-      this.master.gain.value = 0.9;
+      this.master.gain.value = this.state.volume;
       this.master.connect(this.ctx.destination);
       this.deckBus = this.ctx.createGain();
       this.deckBus.connect(this.master);
@@ -168,6 +183,19 @@ export class Player {
     this.set({ soundOn: true });
     return true;
   }
+
+  setVolume = (volume: number) => {
+    const value = Math.min(1, Math.max(0, volume));
+    this.set({ volume: value });
+    if (this.ctx && this.master)
+      this.master.gain.setTargetAtTime(value, this.ctx.currentTime, 0.02);
+    if (this.preview?.audio) this.preview.audio.volume = value;
+    try {
+      localStorage.setItem(VOLUME_KEY, String(value));
+    } catch {
+      // Private mode: the volume lasts until the page is closed.
+    }
+  };
 
   toggleSound = () => {
     if (this.state.soundOn) {
@@ -479,7 +507,7 @@ export class Player {
     if (url) {
       const audio = new Audio();
       audio.preload = "auto";
-      audio.volume = 0.8;
+      audio.volume = this.state.volume;
       audio.addEventListener("loadedmetadata", () => {
         if (Number.isFinite(audio.duration)) audio.currentTime = audio.duration * PREVIEW_AT;
         audio.play().then(start, () => undefined);

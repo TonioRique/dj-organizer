@@ -8,6 +8,8 @@ type Props = {
   genres: string[];
   /** Key of the track on the deck, for "only what mixes with it". */
   deckKey: CamelotKey | null;
+  /** How many tracks still need analysis; the filter for them shows only then. */
+  pending: number;
   shown: number;
   total: number;
   onChange: (filters: FilterState) => void;
@@ -18,7 +20,7 @@ function toNumber(value: string): number | null {
   return Number.isFinite(number) ? number : null;
 }
 
-export function Filters({ filters, genres, deckKey, shown, total, onChange }: Props) {
+export function Filters({ filters, genres, deckKey, pending, shown, total, onChange }: Props) {
   const { t } = useI18n();
   const set = (patch: Partial<FilterState>) => onChange({ ...filters, ...patch });
   const active = (Object.keys(EMPTY_FILTERS) as (keyof FilterState)[]).some(
@@ -102,6 +104,16 @@ export function Filters({ filters, genres, deckKey, shown, total, onChange }: Pr
               onChange={(e) => set({ compatibleWith: e.target.checked ? deckKey : null })}
             />
             {t.filters.mixes(deckKey)}
+          </label>
+        )}
+        {(pending > 0 || filters.notAnalyzed) && (
+          <label className="check">
+            <input
+              type="checkbox"
+              checked={filters.notAnalyzed}
+              onChange={(e) => set({ notAnalyzed: e.target.checked })}
+            />
+            {t.filters.notAnalyzed}
           </label>
         )}
         <p className="count" aria-live="polite">

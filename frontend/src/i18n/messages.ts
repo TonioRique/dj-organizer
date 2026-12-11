@@ -28,6 +28,7 @@ const en = {
 
   language: { label: "Language", en: "English", pt: "Português" },
   sound: { off: "Turn on preview sound", on: "Sound on" },
+  volume: "Volume",
   demo: {
     footer:
       "Demo with fictional tracks and covers. The previews are loops made in each track's key and tempo; in the app they play the track itself. Changes stay in this browser.",
@@ -85,8 +86,13 @@ const en = {
     folderPlaceholder: "D:\\Music",
     scan: "Scan",
     actions: "Library actions",
-    analyze: "Analyze audio",
-    analyzeHint: "Detects the BPM, key and energy that the files do not have",
+    pending: (count: number, names: string) =>
+      `${count === 1 ? "1 track has" : `${count} tracks have`} not been analyzed yet: ${names}.`,
+    more: (count: number) => `and ${count} more`,
+    pendingHint:
+      "The analysis listens to the audio to find the BPM, key and energy the tags do not have. Tracks already analyzed are left alone.",
+    showPending: "Show them",
+    analyzePending: (count: number) => `Analyze ${en.tracks(count)}`,
     organize: "Organize by genre",
     export: "Export to USB",
     undo: "Undo organize",
@@ -122,6 +128,7 @@ const en = {
     anyEnergy: "Any",
     energyAtLeast: (energy: number) => `${energy} and up`,
     mixes: (key: string) => `Only what mixes with the deck (${key})`,
+    notAnalyzed: "Only tracks not analyzed yet",
     shown: (shown: number, total: number) => `${shown} of ${en.tracks(total)}`,
     clear: "Clear filters",
   },
@@ -270,6 +277,7 @@ const pt: Messages = {
 
   language: { label: "Idioma", en: "English", pt: "Português" },
   sound: { off: "Ligar som das prévias", on: "Som ligado" },
+  volume: "Volume",
   demo: {
     footer:
       "Demonstração com faixas e capas fictícias. As prévias são loops feitos no tom e no BPM de cada faixa; no app, elas tocam a própria faixa. As mudanças ficam neste navegador.",
@@ -327,8 +335,13 @@ const pt: Messages = {
     folderPlaceholder: "D:\\Músicas",
     scan: "Ler pasta",
     actions: "Ações da biblioteca",
-    analyze: "Analisar áudio",
-    analyzeHint: "Detecta o BPM, o tom e a energia que os arquivos não têm",
+    pending: (count, names) =>
+      `${count === 1 ? "1 faixa ainda não foi analisada" : `${count} faixas ainda não foram analisadas`}: ${names}.`,
+    more: (count) => `e mais ${count}`,
+    pendingHint:
+      "A análise ouve o áudio para achar o BPM, o tom e a energia que as tags não têm. Faixas já analisadas ficam de fora.",
+    showPending: "Mostrar quais são",
+    analyzePending: (count) => `Analisar ${pt.tracks(count)}`,
     organize: "Organizar por gênero",
     export: "Exportar para USB",
     undo: "Desfazer organização",
@@ -364,6 +377,7 @@ const pt: Messages = {
     anyEnergy: "Qualquer",
     energyAtLeast: (energy) => `${energy} ou mais`,
     mixes: (key) => `Só o que combina com o deck (${key})`,
+    notAnalyzed: "Só as que faltam analisar",
     shown: (shown, total) => `${shown} de ${pt.tracks(total)}`,
     clear: "Limpar filtros",
   },

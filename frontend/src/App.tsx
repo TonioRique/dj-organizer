@@ -32,6 +32,7 @@ export function App({ api, footer }: Props) {
   const { library, loaded, job, notice, run, cancel, updateTrack } = useLibrary(api);
   const [player] = useState(() => new Player(api));
   const soundOn = usePlayer(player, (s) => s.soundOn);
+  const volume = usePlayer(player, (s) => s.volume);
   const [typedFolder, setTypedFolder] = useState<string | null>(null);
   const [filters, setFilters] = useState<FilterState>(EMPTY_FILTERS);
   const [sort, setSort] = useState<Sort>(FIRST_SORT);
@@ -52,7 +53,7 @@ export function App({ api, footer }: Props) {
   // filters or the sorting, so the deck never changes under the hand.
   const firstTrack = useMemo(() => sortTracks(tracks, FIRST_SORT)[0] ?? null, [tracks]);
   const deck: Track | null = tracks.find((track) => track.id === deckId) ?? firstTrack;
-  const missing = tracks.filter(needsAnalysis).length;
+  const pending = useMemo(() => tracks.filter(needsAnalysis), [tracks]);
   const busy = job !== null || !loaded;
   const empty = busy || tracks.length === 0;
 
@@ -108,6 +109,21 @@ export function App({ api, footer }: Props) {
             </svg>
             {soundOn ? t.sound.on : t.sound.off}
           </button>
+          <label className="volume">
+            <span className="visually-hidden">{t.volume}</span>
+            <svg width="16" height="16" viewBox="0 0 18 18" aria-hidden="true">
+              <path d="M3 7h3l4-3v10l-4-3H3z" fill="currentColor" />
+            </svg>
+            <input
+              type="range"
+              min={0}
+              max={100}
+              step={1}
+              value={Math.round(volume * 100)}
+              aria-valuetext={`${Math.round(volume * 100)}%`}
+              onChange={(event) => player.setVolume(Number(event.target.value) / 100)}
+            />
+          </label>
         </div>
       </header>
 
@@ -158,16 +174,6 @@ export function App({ api, footer }: Props) {
             </button>
           </form>
           <nav className="actions" aria-label={t.library.actions}>
-            <button
-              type="button"
-              className="button button-outline"
-              onClick={() => void run(api.analyze)}
-              disabled={busy || missing === 0}
-              title={t.library.analyzeHint}
-            >
-              {t.library.analyze}
-              {missing > 0 && <span className="badge">{missing}</span>}
-            </button>
             <button
               type="button"
               className="button button-outline"
@@ -227,8 +233,41 @@ export function App({ api, footer }: Props) {
           )}
         </div>
 
+        {pending.length > 0 && !job && (
+          <div className="pending" role="note">
+            <p>
+              {t.library.pending(
+                pending.length,
+                [
+                  ...pending.slice(0, 3).map((track) => track.title),
+                  ...(pending.length > 3 ? [t.library.more(pending.length - 3)] : []),
+                ].join(", "),
+              )}{" "}
+              <span className="pending-hint">{t.library.pendingHint}</span>
+            </p>
+            <div className="pending-actions">
+              <button
+                type="button"
+                className="link-button"
+                onClick={() => setFilters({ ...EMPTY_FILTERS, notAnalyzed: true })}
+              >
+                {t.library.showPending}
+              </button>
+              <button
+                type="button"
+                className="button button-ink"
+                onClick={() => void run(api.analyze)}
+                disabled={busy}
+              >
+                {t.library.analyzePending(pending.length)}
+              </button>
+            </div>
+          </div>
+        )}
+
         <Filters
           filters={filters}
+          pending={pending.length}
           genres={genres}
           deckKey={deck?.key ?? null}
           shown={filtered.length}
