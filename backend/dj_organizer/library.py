@@ -141,6 +141,16 @@ def list_tracks(db: Path) -> dict:
     }
 
 
+def track_file(db: Path, track_id: int) -> str:
+    """The file of a track, as long as it is in the music folder and still there."""
+    root = music_folder(db)
+    with open_db(db) as con:
+        row = con.execute("SELECT location FROM tracks WHERE id = ?", (track_id,)).fetchone()
+    if row is None or not is_under(row["location"], root) or not os.path.isfile(row["location"]):
+        raise UserError(f"Track {track_id} is not in the library.", "track_missing")
+    return row["location"]
+
+
 def update_track(db: Path, track_id: int, changes: dict) -> None:
     """Sets energy, vibe, role or genre. An empty value clears it (genre goes back to automatic)."""
     unknown = set(changes) - {"energy", "vibe", "role", "genre"}

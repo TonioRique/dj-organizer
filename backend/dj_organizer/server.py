@@ -7,6 +7,7 @@ websites open in the same browser (see `_check_origin`).
 import json
 import mimetypes
 import os
+import re
 from functools import partial
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -16,8 +17,19 @@ from . import analysis, export, library, organize
 from .errors import ConflictError, UserError, problem
 from .genres import ALIASES
 from .jobs import JobRunner
+from .tags import read_cover
 
 STATIC = Path(__file__).parent / "static"
+AUDIO_TYPES = {
+    ".mp3": "audio/mpeg",
+    ".m4a": "audio/mp4",
+    ".flac": "audio/flac",
+    ".wav": "audio/wav",
+    ".aiff": "audio/aiff",
+    ".aif": "audio/aiff",
+    ".ogg": "audio/ogg",
+    ".opus": "audio/ogg",
+}
 MAX_BODY = 64 * 1024
 NOT_BUILT = (
     "<!doctype html><title>DJ Organizer</title><p>The interface is not built yet. "
@@ -124,6 +136,8 @@ class Handler(BaseHTTPRequestHandler):
         path = urlsplit(self.path).path
         if path in self.api.get:
             self._answer(self.api.get[path])
+        elif path.startswith(("/api/audio/", "/api/cover/")):
+            self._media(path)
         elif path.startswith("/api/"):
             self._fail("not_found", "Not found", 404)
         else:
@@ -175,6 +189,63 @@ class Handler(BaseHTTPRequestHandler):
         except OSError as error:
             self._fail("os", error.strerror or str(error), 500)
 
+    def _media(self, path: str) -> None:
+        """The audio of a track, or the picture embedded in it. Only tracks in the library."""
+        kind, _, track_id = path[len("/api/") :].partition("/")
+        if not track_id.isdigit():
+            return self._fail("not_found", "Not found", 404)
+        try:
+            file = library.track_file(self.api.db, int(track_id))
+        except UserError as error:
+            return self._json({"error": str(error), **error.wire()}, 404)
+        if kind == "cover":
+            cover = read_cover(file)
+            if cover is None:
+                return self._fail("no_cover", "This track has no picture", 404)
+            return self._send(200, cover[0], cover[1], cache=True)
+        self._audio(file)
+
+    def _audio(self, file: str) -> None:
+        """Sends the file, or the byte range the player asks for, so that it can seek."""
+        size = os.path.getsize(file)
+        start, end = 0, size - 1
+        match = re.fullmatch(r"bytes=(\d*)-(\d*)", self.headers.get("Range", ""))
+        if match and (match[1] or match[2]):
+            if match[1]:
+                start = int(match[1])
+                end = min(int(match[2]), size - 1) if match[2] else size - 1
+            else:  # the last N bytes
+                start = max(0, size - int(match[2]))
+            if start > end or start >= size:
+                self.send_response(416)
+                self.send_header("Content-Range", f"bytes */{size}")
+                self.send_header("Content-Length", "0")
+                self.end_headers()
+                return
+        partial_content = match is not None and (start, end) != (0, size - 1)
+        self.send_response(206 if partial_content else 200)
+        kind = AUDIO_TYPES.get(os.path.splitext(file)[1].lower(), "application/octet-stream")
+        self.send_header("Content-Type", kind)
+        self.send_header("Content-Length", str(end - start + 1))
+        self.send_header("Accept-Ranges", "bytes")
+        if partial_content:
+            self.send_header("Content-Range", f"bytes {start}-{end}/{size}")
+        self.send_header("Cache-Control", "no-cache")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.end_headers()
+        with open(file, "rb") as source:
+            source.seek(start)
+            left = end - start + 1
+            try:
+                while left > 0:
+                    chunk = source.read(min(256 * 1024, left))
+                    if not chunk:
+                        break
+                    self.wfile.write(chunk)
+                    left -= len(chunk)
+            except (BrokenPipeError, ConnectionResetError):
+                pass  # the player moved on, which it does all the time while seeking
+
     def _static(self, path: str) -> None:
         file = (STATIC / unquote(path).lstrip("/")).resolve()
         if path == "/":
@@ -191,11 +262,12 @@ class Handler(BaseHTTPRequestHandler):
         body = json.dumps(data, ensure_ascii=False).encode()
         self._send(status, body, "application/json; charset=utf-8")
 
-    def _send(self, status: int, body: bytes, kind: str) -> None:
+    def _send(self, status: int, body: bytes, kind: str, cache: bool = False) -> None:
         self.send_response(status)
         self.send_header("Content-Type", kind)
         self.send_header("Content-Length", str(len(body)))
-        self.send_header("Cache-Control", "no-cache")
+        # A cover is asked for with the file size in the address, so a new picture gets a new one.
+        self.send_header("Cache-Control", "private, max-age=86400" if cache else "no-cache")
         self.send_header("X-Content-Type-Options", "nosniff")
         self.end_headers()
         self.wfile.write(body)

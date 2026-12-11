@@ -1,10 +1,12 @@
 """Reading and writing the tags inside audio files (ID3, MP4 and Vorbis comments)."""
 
+import base64
 import os
 import re
 from dataclasses import dataclass
 
 import mutagen
+from mutagen.flac import Picture
 from mutagen.id3 import ID3, TBPM, TKEY
 from mutagen.mp4 import MP4, MP4FreeForm
 
@@ -77,6 +79,44 @@ def read_tags(path: str) -> Tags:
         result.bpm = _bpm(_get(audio.tags, "bpm"))
         result.camelot = normalize_key(_get(audio.tags, "key"))
     return result
+
+
+FRONT_COVER = 3  # the picture type for the front cover, the same in ID3 and FLAC
+
+
+def read_cover(path: str) -> tuple[bytes, str] | None:
+    """The picture embedded in the file, preferring the front cover. None when there is none."""
+    try:
+        audio = mutagen.File(path)
+    except Exception:
+        return None
+    if audio is None:
+        return None
+    found: list[tuple[int, bytes, str]] = []  # (picture type, data, mime type)
+    tags = audio.tags
+    if isinstance(tags, ID3):
+        found += [(frame.type, frame.data, frame.mime) for frame in tags.getall("APIC")]
+    elif isinstance(audio, MP4) and tags is not None:
+        for cover in tags.get("covr", []):
+            png = cover.imageformat == cover.FORMAT_PNG
+            found.append((FRONT_COVER, bytes(cover), "image/png" if png else "image/jpeg"))
+    found += [(p.type, p.data, p.mime) for p in getattr(audio, "pictures", [])]
+    if tags is not None and not isinstance(tags, ID3) and not isinstance(audio, MP4):
+        try:
+            encoded = tags.get("metadata_block_picture", [])
+        except (KeyError, ValueError):
+            encoded = []
+        for value in encoded:  # Ogg Vorbis and Opus keep FLAC pictures in base64
+            try:
+                picture = Picture(base64.b64decode(value))
+            except Exception:
+                continue
+            found.append((picture.type, picture.data, picture.mime))
+    found = [item for item in found if item[1] and item[2].startswith("image/")]
+    if not found:
+        return None
+    _, data, mime = min(found, key=lambda item: item[0] != FRONT_COVER)
+    return data, mime
 
 
 def bpm_text(bpm: float) -> str:

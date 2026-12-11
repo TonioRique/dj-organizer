@@ -5,6 +5,7 @@ import threading
 import pytest
 
 from dj_organizer import cli, drives, server
+from dj_organizer import db as database
 from dj_organizer.errors import ConflictError
 from dj_organizer.jobs import JobRunner
 
@@ -178,3 +179,34 @@ def test_problems_carry_a_code_the_interface_can_translate(client, tmp_path):
     status, body = client.get("/api/organize")
     assert (status, body["code"], body["params"]) == (400, "scan_first", {})
     assert body["message"] == body["error"]
+
+
+def test_audio_and_cover_of_a_track(client, music, add_track, tmp_path):
+    from mutagen.flac import FLAC, Picture
+
+    path = add_track("Techno/one.flac", title="One")
+    picture = Picture()
+    picture.type, picture.mime, picture.data = 3, "image/png", b"\x89PNG fake"
+    audio = FLAC(path)
+    audio.add_picture(picture)
+    audio.save()
+    add_track("Techno/two.flac", title="Two")
+    client.run("/api/scan", {"folder": str(music)})
+    ids = {t["title"]: t["id"] for t in client.get("/api/library")[1]["tracks"]}
+    data = path.read_bytes()
+
+    assert client.get(f"/api/audio/{ids['One']}") == (200, data)
+    assert client.get(f"/api/audio/{ids['One']}", Range="bytes=4-9") == (206, data[4:10])
+    assert client.get(f"/api/audio/{ids['One']}", Range="bytes=-3") == (206, data[-3:])
+    assert client.get(f"/api/audio/{ids['One']}", Range=f"bytes={len(data)}-")[0] == 416
+
+    assert client.get(f"/api/cover/{ids['One']}") == (200, b"\x89PNG fake")
+    assert client.get(f"/api/cover/{ids['Two']}")[1]["code"] == "no_cover"
+    assert client.get("/api/audio/999")[0] == 404
+    assert client.get("/api/audio/..%2f..%2fsecret")[0] == 404
+
+    outside = tmp_path / "outside.flac"
+    outside.write_bytes(data)
+    with database.open_db(client.api.db) as con:
+        con.execute("UPDATE tracks SET location = ? WHERE id = ?", (str(outside), ids["Two"]))
+    assert client.get(f"/api/audio/{ids['Two']}")[0] == 404
