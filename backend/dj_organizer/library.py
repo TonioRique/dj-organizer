@@ -120,6 +120,7 @@ def _wire(row, root: str, folder: str) -> dict:
         "role": row["role"] if row["role"] in ROLES else None,
         "path": path,
         "sizeBytes": row["size"],
+        "duration": row["duration"],
         "inPlace": path.lower().startswith(f"{folder.lower()}/"),
     }
 
