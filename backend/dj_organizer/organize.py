@@ -7,7 +7,7 @@ from pathlib import Path
 
 from . import undolog
 from .db import open_db
-from .errors import ConflictError, UserError
+from .errors import ConflictError, UserError, file_problem, os_problem
 from .files import SIDECAR_EXT, is_under, move_file, remove_empty_folders
 from .genres import genre_folders
 from .library import Progress, music_folder, no_progress
@@ -47,7 +47,9 @@ def apply_organize(db: Path, plan_id: str, progress: Progress = no_progress) -> 
     """Carries out the plan that was previewed, and only that one."""
     plan = plan_organize(db)
     if plan["planId"] != plan_id:
-        raise ConflictError("The library changed since this preview. Check the new one first.")
+        raise ConflictError(
+            "The library changed since this preview. Check the new one first.", "plan_changed"
+        )
     moved, errors = 0, []
     with undolog.UndoLog(db, "organize") as log:
         for done, move in enumerate(plan["moves"], 1):
@@ -57,7 +59,7 @@ def apply_organize(db: Path, plan_id: str, progress: Progress = no_progress) -> 
             try:
                 move_file(src, dst)
             except OSError as error:
-                errors.append(f"{os.path.basename(src)}: {error.strerror or error}")
+                errors.append(os_problem(os.path.basename(src), error))
                 if new_folder:
                     remove_empty_folders(os.path.dirname(dst), plan["root"])
                 continue
@@ -72,7 +74,7 @@ def apply_organize(db: Path, plan_id: str, progress: Progress = no_progress) -> 
                     try:
                         move_file(side_src, side_dst)
                     except OSError as error:
-                        errors.append(f"{os.path.basename(side_src)}: {error.strerror or error}")
+                        errors.append(os_problem(os.path.basename(side_src), error))
             remove_empty_folders(os.path.dirname(src), plan["root"])
             progress(done, len(plan["moves"]), os.path.basename(src))
     return {"moved": moved, "errors": errors}
@@ -91,7 +93,7 @@ def undoable_moves(db: Path) -> int:
 def undo_organize(db: Path, progress: Progress = no_progress) -> dict:
     path = undolog.latest(db, "organize")
     if path is None:
-        raise UserError("There is nothing to undo.")
+        raise UserError("There is nothing to undo.", "nothing_to_undo")
     entries = undolog.read(path)
     restored, errors, failed = 0, [], []
     for done, entry in enumerate(reversed(entries), 1):
@@ -100,10 +102,13 @@ def undo_organize(db: Path, progress: Progress = no_progress) -> dict:
             continue  # this move never happened, or was already undone
         try:
             if not os.path.exists(dst):
-                raise FileNotFoundError(None, "no longer where it was moved to")
+                name = os.path.basename(dst)
+                errors.append(file_problem(name, "gone", "no longer where it was moved to"))
+                failed.insert(0, entry)
+                continue
             move_file(dst, src)
         except OSError as error:
-            errors.append(f"{os.path.basename(dst)}: {error.strerror or error}")
+            errors.append(os_problem(os.path.basename(dst), error))
             failed.insert(0, entry)
             continue
         if entry["id"] is not None:

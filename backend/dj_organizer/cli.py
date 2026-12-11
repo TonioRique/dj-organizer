@@ -30,7 +30,7 @@ def show_progress(done: int, total: int, current: str = "") -> None:
 
 def print_errors(result: dict) -> None:
     for error in result["errors"]:
-        print(f"  ERROR {error}")
+        print(f"  ERROR {error['file']}: {error['message']}")
 
 
 def cmd_serve(args) -> None:

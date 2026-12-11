@@ -23,9 +23,11 @@ def music_folder(db: Path) -> str:
     with open_db(db) as con:
         root = get_setting(con, "root")
     if not root:
-        raise UserError("Scan a music folder first.")
+        raise UserError("Scan a music folder first.", "scan_first")
     if not os.path.isdir(root):
-        raise UserError(f"The music folder is not available: {root}")
+        raise UserError(
+            f"The music folder is not available: {root}", "folder_unavailable", folder=root
+        )
     return root
 
 
@@ -36,10 +38,10 @@ def scan(db: Path, folder: str, progress: Progress = no_progress) -> dict:
     (energy, vibe, role, corrected genres) is kept, also when a file was moved meanwhile.
     """
     if not folder.strip():
-        raise UserError("Type the path of your music folder.")
+        raise UserError("Type the path of your music folder.", "folder_required")
     root = os.path.abspath(folder.strip().strip('"'))
     if not os.path.isdir(root):
-        raise UserError(f"Folder not found: {root}")
+        raise UserError(f"Folder not found: {root}", "folder_not_found", folder=root)
     paths = sorted(walk_files(root, AUDIO_EXT))
     found = {os.path.normcase(path) for path in paths}
     stats = Counter(total=len(paths), added=0, updated=0, moved=0, removed=0)
@@ -143,21 +145,24 @@ def update_track(db: Path, track_id: int, changes: dict) -> None:
     """Sets energy, vibe, role or genre. An empty value clears it (genre goes back to automatic)."""
     unknown = set(changes) - {"energy", "vibe", "role", "genre"}
     if unknown or not changes:
-        raise UserError(f"Cannot change: {', '.join(sorted(unknown)) or 'nothing given'}")
+        fields = ", ".join(sorted(unknown))
+        raise UserError(
+            f"Cannot change: {fields or 'nothing given'}", "cannot_change", fields=fields
+        )
     sets: dict[str, object] = {}
     with open_db(db) as con:
         row = con.execute("SELECT * FROM tracks WHERE id = ?", (track_id,)).fetchone()
         if row is None:
-            raise UserError(f"Track {track_id} is not in the library.")
+            raise UserError(f"Track {track_id} is not in the library.", "track_missing")
         if "energy" in changes:
             energy = changes["energy"]
             if energy is not None and (type(energy) is not int or not 1 <= energy <= 10):
-                raise UserError("Energy goes from 1 to 10.")
+                raise UserError("Energy goes from 1 to 10.", "energy_range")
             sets["energy"] = energy
         if "role" in changes:
             role = changes["role"] or None
             if role is not None and role not in ROLES:
-                raise UserError(f"Role must be one of: {', '.join(ROLES)}")
+                raise UserError(f"Role must be one of: {', '.join(ROLES)}", "role_invalid")
             sets["role"] = role
         if "vibe" in changes:
             sets["vibe"] = str(changes["vibe"] or "").strip() or None

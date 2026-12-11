@@ -6,7 +6,7 @@ from pathlib import Path
 
 from . import drives
 from .db import get_setting, open_db, set_setting
-from .errors import UserError
+from .errors import UserError, file_problem, os_problem
 from .files import AUDIO_EXT, SIDECAR_EXT, copy_file, is_under, walk_files
 from .library import Progress, music_folder, no_progress
 
@@ -27,7 +27,11 @@ def _existing_parent(path: str) -> str:
     while not os.path.isdir(path):
         parent = os.path.dirname(path)
         if parent == path:
-            raise UserError(f"{path} is not available. Is the drive still connected?")
+            raise UserError(
+                f"{path} is not available. Is the drive still connected?",
+                "drive_unavailable",
+                path=path,
+            )
         path = parent
     return path
 
@@ -36,10 +40,15 @@ def plan_export(root: str, dest: str) -> dict:
     """Compares the music folder with its copy at `dest`. Touches nothing."""
     root, dest = os.path.abspath(root), os.path.abspath(dest)
     if not os.path.isdir(root):
-        raise UserError(f"The music folder is not available: {root}")
+        raise UserError(
+            f"The music folder is not available: {root}", "folder_unavailable", folder=root
+        )
     same_folder = os.path.normcase(root) == os.path.normcase(dest)
     if same_folder or is_under(dest, root) or is_under(root, dest):
-        raise UserError("The copy cannot be inside the music folder, nor the other way around.")
+        raise UserError(
+            "The copy cannot be inside the music folder, nor the other way around.",
+            "copy_inside",
+        )
     free = shutil.disk_usage(_existing_parent(dest)).free
     fat32 = drives.file_system(dest).upper() == "FAT32"
 
@@ -88,9 +97,12 @@ def plan_export(root: str, dest: str) -> dict:
 def apply_export(root: str, dest: str, progress: Progress = no_progress) -> dict:
     plan = plan_export(root, dest)
     if not plan["fits"]:
-        raise UserError("There is not enough free space on the drive.")
+        raise UserError("There is not enough free space on the drive.", "no_space")
     copied = copied_bytes = 0
-    errors = [f"{path}: larger than 4 GB, the limit of FAT32" for path in plan["tooBig"]]
+    errors = [
+        file_problem(path, "too_big_fat32", "larger than 4 GB, the limit of FAT32")
+        for path in plan["tooBig"]
+    ]
     progress(0, len(plan["copy"]), "")
     for done, item in enumerate(plan["copy"], 1):
         try:
@@ -101,9 +113,11 @@ def apply_export(root: str, dest: str, progress: Progress = no_progress) -> dict
             if not os.path.isdir(os.path.splitdrive(plan["dest"])[0] + os.sep):
                 raise UserError(
                     f"The drive was disconnected after {copied} files. Those are complete; "
-                    "connect it and export again to copy the rest."
+                    "connect it and export again to copy the rest.",
+                    "drive_disconnected",
+                    copied=copied,
                 ) from error
-            errors.append(f"{item['path']}: {error.strerror or error}")
+            errors.append(os_problem(item["path"], error))
         progress(done, len(plan["copy"]), item["path"])
     return {"copied": copied, "bytes": copied_bytes, "errors": errors, "dest": plan["dest"]}
 
@@ -129,7 +143,7 @@ def find_drive(db: Path, serial: str) -> dict:
     for drive in available_drives(db):
         if drive["serial"] == serial:
             return drive
-    raise UserError("That drive is no longer connected.")
+    raise UserError("That drive is no longer connected.", "drive_gone")
 
 
 def remember_drive(db: Path, dest: str) -> None:

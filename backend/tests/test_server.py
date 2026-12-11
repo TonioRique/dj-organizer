@@ -81,7 +81,8 @@ def test_an_outdated_plan_moves_nothing(client, music, add_track):
     client.run("/api/scan", {"folder": str(music)})
     job = client.run("/api/organize", {"planId": "old"})
     assert job["status"] == "failed"
-    assert "changed since this preview" in job["error"]
+    assert job["error"]["code"] == "plan_changed"
+    assert "changed since this preview" in job["error"]["message"]
     assert path.exists()
 
 
@@ -111,7 +112,12 @@ def test_bad_requests(client):
     assert client.post("/api/scan", {})[0] == 400
     assert client.post("/api/track", {"id": "x", "changes": {}})[0] == 400
     assert client.post("/api/nope")[0] == 404
-    assert client.get("/api/organize") == (400, {"error": "Scan a music folder first."})
+    status, body = client.get("/api/organize")
+    assert (status, body["error"], body["code"]) == (
+        400,
+        "Scan a music folder first.",
+        "scan_first",
+    )
 
 
 def test_static_files_stay_inside_the_folder(client, tmp_path, monkeypatch):
@@ -160,3 +166,15 @@ def test_cli_previews_before_it_moves(tmp_path, music, add_track, capsys):
     assert (tmp_path / "usb" / "Unsorted" / "one.flac").exists()
     with pytest.raises(SystemExit, match="Error: Not a key"):
         cli.main([*db, "list", "--mixes-with", "H"])
+
+
+def test_problems_carry_a_code_the_interface_can_translate(client, tmp_path):
+    missing = str(tmp_path / "nowhere")
+    job = client.run("/api/scan", {"folder": missing})
+    assert job["status"] == "failed"
+    assert job["error"]["code"] == "folder_not_found"
+    assert job["error"]["params"]["folder"].endswith("nowhere")
+
+    status, body = client.get("/api/organize")
+    assert (status, body["code"], body["params"]) == (400, "scan_first", {})
+    assert body["message"] == body["error"]

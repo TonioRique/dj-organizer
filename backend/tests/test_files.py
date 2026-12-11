@@ -87,7 +87,10 @@ def test_a_file_that_cannot_be_moved_is_reported_and_stays(db, messy, monkeypatc
 
     monkeypatch.setattr(files.os, "rename", locked)
     result = apply(db)
-    assert (result["moved"], result["errors"]) == (1, ["one.flac: in use"])
+    assert (result["moved"], result["errors"]) == (
+        1,
+        [{"file": "one.flac", "code": "os", "message": "in use"}],
+    )
     assert (messy / "Unsorted" / "one.flac").exists()
     assert not (messy / "Techno" / "one.flac").exists()
 

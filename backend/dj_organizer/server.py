@@ -13,7 +13,7 @@ from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
 from . import analysis, export, library, organize
-from .errors import ConflictError, UserError
+from .errors import ConflictError, UserError, problem
 from .genres import ALIASES
 from .jobs import JobRunner
 
@@ -125,7 +125,7 @@ class Handler(BaseHTTPRequestHandler):
         if path in self.api.get:
             self._answer(self.api.get[path])
         elif path.startswith("/api/"):
-            self._json({"error": "Not found"}, 404)
+            self._fail("not_found", "Not found", 404)
         else:
             self._static(path)
 
@@ -134,18 +134,18 @@ class Handler(BaseHTTPRequestHandler):
             return
         action = self.api.post.get(urlsplit(self.path).path)
         if action is None:
-            return self._json({"error": "Not found"}, 404)
+            return self._fail("not_found", "Not found", 404)
         if self.headers.get_content_type() != "application/json":
-            return self._json({"error": "Send JSON"}, 415)
+            return self._fail("send_json", "Send JSON", 415)
         try:
             length = int(self.headers.get("Content-Length", 0))
             if not 0 <= length <= MAX_BODY:
-                return self._json({"error": "Request too large"}, 413)
+                return self._fail("too_large", "Request too large", 413)
             body = json.loads(self.rfile.read(length) or b"{}")
         except ValueError:
-            return self._json({"error": "Invalid JSON"}, 400)
+            return self._fail("invalid_json", "Invalid JSON", 400)
         if not isinstance(body, dict):
-            return self._json({"error": "Invalid JSON"}, 400)
+            return self._fail("invalid_json", "Invalid JSON", 400)
         self._answer(partial(action, body))
 
     def _check_origin(self) -> bool:
@@ -157,20 +157,23 @@ class Handler(BaseHTTPRequestHandler):
             origin is None or origin in {f"http://{host}" for host in hosts}
         ):
             return True
-        self._json({"error": "Requests from other sites are not allowed"}, 403)
+        self._fail("cross_site", "Requests from other sites are not allowed", 403)
         return False
+
+    def _fail(self, code: str, message: str, status: int) -> None:
+        self._json({"error": message, **problem(code, message)}, status)
 
     def _answer(self, action) -> None:
         try:
             self._json(action())
         except ConflictError as error:
-            self._json({"error": str(error)}, 409)
+            self._json({"error": str(error), **error.wire()}, 409)
         except UserError as error:
-            self._json({"error": str(error)}, 400)
+            self._json({"error": str(error), **error.wire()}, 400)
         except (KeyError, TypeError, ValueError):
-            self._json({"error": "Invalid request"}, 400)
+            self._fail("invalid_request", "Invalid request", 400)
         except OSError as error:
-            self._json({"error": error.strerror or str(error)}, 500)
+            self._fail("os", error.strerror or str(error), 500)
 
     def _static(self, path: str) -> None:
         file = (STATIC / unquote(path).lstrip("/")).resolve()
@@ -179,7 +182,7 @@ class Handler(BaseHTTPRequestHandler):
             if not file.is_file():
                 return self._send(200, NOT_BUILT.encode(), "text/html")
         if not file.is_relative_to(STATIC.resolve()) or not file.is_file():
-            return self._json({"error": "Not found"}, 404)
+            return self._fail("not_found", "Not found", 404)
         # Windows takes types from the registry, where .js is sometimes wrong.
         kind = {".js": "text/javascript"}.get(file.suffix) or mimetypes.guess_type(file.name)[0]
         self._send(200, file.read_bytes(), kind or "application/octet-stream")

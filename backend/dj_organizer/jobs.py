@@ -6,7 +6,7 @@ Only one, because they work on the same files: organizing while an export reads 
 import threading
 from collections.abc import Callable
 
-from .errors import ConflictError, UserError
+from .errors import ConflictError, UserError, problem
 
 
 class Cancelled(Exception):
@@ -40,7 +40,7 @@ class JobRunner:
     def start(self, kind: str, task: Callable[[Callable], dict]) -> dict:
         with self._lock:
             if self._state["status"] == "running":
-                raise ConflictError("Another task is still running.")
+                raise ConflictError("Another task is still running.", "busy")
             self._cancel.clear()
             self._state = self._new(self._state["id"] + 1, kind, "running")
             snapshot = dict(self._state)
@@ -72,6 +72,9 @@ class JobRunner:
         except Cancelled:
             self._update(status="cancelled")
         except UserError as error:
-            self._update(status="failed", error=str(error))
+            self._update(status="failed", error=error.wire())
         except Exception as error:  # the interface must hear about it, whatever it is
-            self._update(status="failed", error=f"Unexpected problem: {error}")
+            self._update(
+                status="failed",
+                error=problem("unexpected", f"Unexpected problem: {error}", detail=str(error)),
+            )

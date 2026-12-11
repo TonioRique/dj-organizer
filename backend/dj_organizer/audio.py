@@ -167,8 +167,8 @@ def analyze(path: str, genre: str | None = None, known_bpm: float | None = None)
     try:
         y = load(path)
         if len(y) < SR * 5:
-            return {"error": "shorter than 5 seconds"}
+            return {"error": "shorter than 5 seconds", "code": "too_short"}
         bpm = detect_bpm(y, fast_genre=is_fast_genre(genre))
         return {"bpm": bpm, "key": detect_key(y), "energy": estimate_energy(y, known_bpm or bpm)}
     except Exception as error:
-        return {"error": str(error) or type(error).__name__}
+        return {"error": str(error) or type(error).__name__, "code": "decode"}

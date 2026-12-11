@@ -98,7 +98,8 @@ def test_analysis_fills_gaps_and_never_overrides_tags(db, music, add_track):
     result = analysis.analyze_library(db, workers=2)
 
     assert (result["total"], result["analyzed"]) == (3, 2)
-    assert "shorter than 5 seconds" in result["errors"][0]
+    assert result["errors"][0]["code"] == "too_short"
+    assert "shorter than 5 seconds" in result["errors"][0]["message"]
     found = tracks(db)
     assert (found["Tagged"]["bpm"], found["Tagged"]["key"]) == (100, "5A")
     assert found["Tagged"]["energyEstimated"] is True

@@ -6,7 +6,7 @@ from pathlib import Path
 from . import undolog
 from .camelot import CLASSIC
 from .db import open_db
-from .errors import UserError
+from .errors import UserError, file_problem
 from .files import is_under
 from .library import music_folder
 from .tags import read_tags, remove_tags, write_tags
@@ -62,7 +62,7 @@ def apply_write_tags(db: Path, camelot: bool = False) -> dict:
                 write_tags(path, item["bpm"], item["key"])
                 _refresh(db, item["id"], path, old_size)
             except Exception as error:  # mutagen raises many kinds
-                errors.append(f"{os.path.basename(path)}: {error}")
+                errors.append(file_problem(os.path.basename(path), "tags", str(error)))
                 continue
             written += 1
     return {"written": written, "errors": errors}
@@ -72,7 +72,7 @@ def undo_write_tags(db: Path) -> dict:
     """Removes the BPM and key tags that the last write added."""
     log = undolog.latest(db, "tags")
     if log is None:
-        raise UserError("There is nothing to undo.")
+        raise UserError("There is nothing to undo.", "nothing_to_undo")
     restored, errors, failed = 0, [], []
     for entry in undolog.read(log):
         with open_db(db) as con:  # the file may have been organized since
@@ -83,7 +83,7 @@ def undo_write_tags(db: Path) -> dict:
             remove_tags(path, bpm=entry["bpm"], key=entry["key"])
             _refresh(db, entry["id"], path, old_size)
         except Exception as error:
-            errors.append(f"{os.path.basename(path)}: {error}")
+            errors.append(file_problem(os.path.basename(path), "tags", str(error)))
             failed.append(entry)
             continue
         restored += 1
