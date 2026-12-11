@@ -183,6 +183,8 @@ export class Player {
 
   /** Puts a track on the deck. `byHand` is a click, which also turns the sound on. */
   load = (track: Track | null, byHand = false) => {
+    // Picking another track while one plays goes on playing, with the new one.
+    const keepPlaying = byHand && this.state.playing;
     if (byHand) this.soundUp();
     if (track?.id === this.track?.id) {
       if (byHand) void this.prepare();
@@ -203,6 +205,10 @@ export class Player {
       length: track?.duration ?? 0,
     });
     if (this.ctx) void this.prepare();
+    if (keepPlaying && track) {
+      this.set({ playing: true });
+      this.run();
+    }
   };
 
   /** Fetches and decodes the track on the deck, once. */
@@ -253,6 +259,7 @@ export class Player {
     if (!this.state.playing && !this.loaded?.loop && length > 0 && position >= length - 0.05) {
       this.cue();
     }
+    if (!this.state.playing) this.stopPreview();
     this.set({ playing: !this.state.playing });
     this.run();
   };
@@ -346,7 +353,9 @@ export class Player {
       m.velocity = m.nudge;
       m.angle += m.velocity * dt;
     } else {
-      m.velocity = approach(m.velocity, playing ? NOMINAL : 0, dt, playing ? 0.12 : 0.3);
+      // The record waits for the audio, so the sound starts from the top and not seconds in.
+      const spinning = playing && this.loaded !== null;
+      m.velocity = approach(m.velocity, spinning ? NOMINAL : 0, dt, spinning ? 0.12 : 0.3);
       if (Math.abs(m.velocity) < 0.001) m.velocity = 0;
       m.angle += m.velocity * dt;
     }
@@ -436,8 +445,12 @@ export class Player {
 
   // ---- Previews ----
 
-  /** The mouse is over a track: after a moment, play a bit of it. */
+  /**
+   * The mouse is over a track: after a moment, play a bit of it. Not while the deck plays:
+   * then only a click does something, and it puts the track on the deck.
+   */
   hover = (track: Track) => {
+    if (this.state.playing) return;
     clearTimeout(this.hoverTimer);
     this.set({ previewId: track.id, audible: false });
     this.hoverTimer = setTimeout(() => this.startPreview(track), HOVER_MS);

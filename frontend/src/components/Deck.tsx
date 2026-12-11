@@ -47,13 +47,6 @@ export function Deck({ api, player, track }: Props) {
   }
 
   const mode = track.key ? parseKey(track.key)?.mode : null;
-  const state = grabbed
-    ? t.deck.status.scratch
-    : status === "loading"
-      ? t.deck.status.loading
-      : playing
-        ? t.deck.status.playing
-        : t.deck.status.stopped;
   const time = clock(second);
   const total = length ? clock(length) : "–:––";
   const bpm = track.bpm === null ? "–" : t.number(track.bpm);
@@ -105,7 +98,6 @@ export function Deck({ api, player, track }: Props) {
       </div>
 
       <div className="deck-title">
-        <p className="deck-status">{t.deck.onDeck(state)}</p>
         <h1>{track.title}</h1>
         <p className="deck-artist">
           {[track.artist, genreLabel(t, track.genre)].filter(Boolean).join(", ")}

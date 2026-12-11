@@ -36,8 +36,6 @@ const en = {
 
   deck: {
     label: "Deck",
-    status: { stopped: "Stopped", playing: "Playing", scratch: "Scratch", loading: "Loading" },
-    onDeck: (status: string) => `On the deck: ${status}`,
     empty: "Nothing on the deck yet. Pick a track in the library or on the wheel.",
     play: "Play",
     pause: "Pause",
@@ -280,8 +278,6 @@ const pt: Messages = {
 
   deck: {
     label: "Deck",
-    status: { stopped: "Parado", playing: "Tocando", scratch: "Scratch", loading: "Carregando" },
-    onDeck: (status) => `No deck: ${status}`,
     empty: "Nada no deck ainda. Escolha uma faixa na biblioteca ou na roda.",
     play: "Tocar",
     pause: "Pausar",

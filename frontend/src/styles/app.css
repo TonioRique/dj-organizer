@@ -328,7 +328,6 @@ summary:focus-visible,
   overflow-wrap: anywhere;
 }
 
-.deck-status,
 .deck-note {
   font-size: 14px;
   color: var(--ink-soft);
