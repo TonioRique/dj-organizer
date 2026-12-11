@@ -1,5 +1,7 @@
 import { useRequest } from "../hooks/useRequest";
-import { fileNameOf, folderOf, plural } from "../lib/library";
+import { useI18n } from "../i18n/I18n";
+import { problemText } from "../i18n/text";
+import { fileNameOf, folderOf } from "../lib/library";
 import type { Api, Move } from "../lib/types";
 import { Dialog } from "./Dialog";
 
@@ -11,6 +13,7 @@ type Props = {
 };
 
 export function OrganizeDialog({ api, onConfirm, onClose }: Props) {
+  const { t } = useI18n();
   const { data: plan, error } = useRequest("plan", api.organizePlan);
   const moves = plan?.moves ?? [];
   const byFolder = new Map<string, Move[]>();
@@ -21,42 +24,36 @@ export function OrganizeDialog({ api, onConfirm, onClose }: Props) {
 
   return (
     <Dialog
-      title="Organize by genre"
+      title={t.organize.title}
       onClose={onClose}
       footer={
         <>
-          <button type="button" className="button" onClick={onClose}>
-            {plan && moves.length === 0 ? "Close" : "Cancel"}
+          <button type="button" className="button button-outline" onClick={onClose}>
+            {plan && moves.length === 0 ? t.dialog.close : t.dialog.cancel}
           </button>
           <button
             type="button"
-            className="button button-primary"
+            className="button button-ink"
             onClick={() => plan && onConfirm(plan.planId)}
             disabled={moves.length === 0}
           >
-            Move {plural(moves.length, "file")}
+            {t.organize.move(moves.length)}
           </button>
         </>
       }
     >
       {error ? (
         <p className="dialog-lead warning" role="alert">
-          {error}
+          {problemText(t, error)}
         </p>
       ) : !plan ? (
-        <p className="dialog-lead">Working out the moves…</p>
+        <p className="dialog-lead">{t.organize.working}</p>
       ) : moves.length === 0 ? (
-        <p>Every track is already in its genre folder.</p>
+        <p>{t.organize.nothing}</p>
       ) : (
         <>
-          <p className="dialog-lead">
-            Each track goes into a folder named after its genre. Nothing is overwritten or deleted,
-            and you can undo this from the top bar.
-          </p>
-          <p className="note">
-            Rekordbox and other DJ software remember where each file was. After the move, tracks you
-            already imported show as missing there until you relocate them.
-          </p>
+          <p className="dialog-lead">{t.organize.lead}</p>
+          <p className="note">{t.organize.rekordbox}</p>
           <ul className="move-groups">
             {[...byFolder].map(([folder, group]) => (
               <li key={folder}>
@@ -67,7 +64,9 @@ export function OrganizeDialog({ api, onConfirm, onClose }: Props) {
                   {group.map((move) => (
                     <li key={move.trackId}>
                       {fileNameOf(move.to)}
-                      <span className="move-from">from {folderOf(move.from) || "."}/</span>
+                      <span className="move-from">
+                        {t.organize.from(`${folderOf(move.from) || "."}/`)}
+                      </span>
                     </li>
                   ))}
                 </ul>

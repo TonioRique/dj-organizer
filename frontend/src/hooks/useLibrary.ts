@@ -1,48 +1,43 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { formatSize, plural } from "../lib/library";
-import type { Api, Job, Library, TrackChanges } from "../lib/types";
+import { toProblem } from "../api/http";
+import type { Messages } from "../i18n/messages";
+import { problemText } from "../i18n/text";
+import type { Api, FileProblem, Job, Library, TrackChanges } from "../lib/types";
 
 const POLL_MS = 400;
 const EMPTY: Library = { root: "", tracks: [], genres: [], undoable: 0 };
 
-export type Notice = { text: string; error?: boolean; details?: string[] };
+/** The last message, worded when it is shown so that it follows the language on screen. */
+export type Notice = { text: (t: Messages) => string; error?: boolean; details?: FileProblem[] };
+
+const say = (text: (t: Messages) => string, details?: FileProblem[]): Notice => ({
+  text,
+  details,
+});
 
 /** One sentence about how a task ended. */
 export function describe(job: Job): Notice {
-  if (job.status === "failed") return { text: job.error, error: true };
+  if (job.status === "failed") return { text: (t) => problemText(t, job.error), error: true };
   if (job.status === "cancelled") {
-    if (job.kind === "scan") return { text: "Scan stopped. The library is as it was." };
-    return { text: `Stopped after ${job.done} of ${job.total}. What was finished is kept.` };
+    if (job.kind === "scan") return say((t) => t.notice.scanStopped);
+    return say((t) => t.notice.stopped(job.done, job.total));
   }
-  if (job.status !== "done") return { text: "" };
+  if (job.status !== "done") return say(() => "");
   switch (job.kind) {
     case "scan": {
       const { total, added, removed } = job.result;
-      const changes = [added && `${added} new`, removed && `${removed} gone`].filter(Boolean);
-      return {
-        text: `Found ${plural(total, "track")}${changes.length ? `: ${changes.join(", ")}` : ""}.`,
-      };
+      return say((t) => t.notice.scanned(total, added, removed));
     }
     case "analyze":
-      return {
-        text: `Analyzed ${plural(job.result.analyzed, "track")}.`,
-        details: job.result.errors,
-      };
+      return say((t) => t.notice.analyzed(job.result.analyzed), job.result.errors);
     case "organize":
-      return {
-        text: `Moved ${plural(job.result.moved, "file")} into genre folders.`,
-        details: job.result.errors,
-      };
+      return say((t) => t.notice.moved(job.result.moved), job.result.errors);
     case "undo":
-      return {
-        text: `Put ${plural(job.result.restored, "file")} back.`,
-        details: job.result.errors,
-      };
-    case "export":
-      return {
-        text: `Copied ${plural(job.result.copied, "file")} (${formatSize(job.result.bytes)}) to ${job.result.dest}. Eject the drive before unplugging it.`,
-        details: job.result.errors,
-      };
+      return say((t) => t.notice.restored(job.result.restored), job.result.errors);
+    case "export": {
+      const { copied, bytes, dest, errors } = job.result;
+      return say((t) => t.notice.copied(copied, t.size(bytes), dest), errors);
+    }
   }
 }
 
@@ -51,11 +46,12 @@ export function useLibrary(api: Api) {
   const [library, setLibrary] = useState<Library>(EMPTY);
   const [loaded, setLoaded] = useState(false);
   const [job, setJob] = useState<Job | null>(null);
-  const [notice, setNotice] = useState<Notice>({ text: "Loading the library…" });
+  const [notice, setNotice] = useState<Notice>(say((t) => t.notice.loading));
   const alive = useRef(true);
 
   const fail = useCallback((error: unknown) => {
-    setNotice({ text: error instanceof Error ? error.message : String(error), error: true });
+    const problem = toProblem(error);
+    setNotice({ text: (t) => problemText(t, problem), error: true });
   }, []);
 
   /** Polls a task until it ends, then reloads the library and reports. */
@@ -95,11 +91,8 @@ export function useLibrary(api: Api) {
         if (!alive.current) return;
         setLibrary(data);
         setLoaded(true);
-        setNotice({
-          text: data.root
-            ? `${plural(data.tracks.length, "track")} in the library.`
-            : "Type the path of your music folder and scan it.",
-        });
+        const count = data.tracks.length;
+        setNotice(say((t) => (data.root ? t.notice.inLibrary(count) : t.notice.firstScan)));
         // The page was reloaded in the middle of a task: pick it up again.
         if (running.status === "running") await run(async () => running);
       } catch (error) {

@@ -1,4 +1,27 @@
-import type { Api } from "../lib/types";
+import type { Api, Problem } from "../lib/types";
+
+/** A failed request, with the problem the backend reported so it can be shown in any language. */
+export class ApiError extends Error {
+  readonly problem: Problem;
+
+  constructor(problem: Problem) {
+    super(problem.message);
+    this.name = "ApiError";
+    this.problem = problem;
+  }
+}
+
+/** Whatever was thrown, as a problem that can be put into words. */
+export function toProblem(error: unknown): Problem {
+  if (error instanceof ApiError) return error.problem;
+  const message = error instanceof Error ? error.message : String(error);
+  return { code: "", message, params: {} };
+}
+
+function isProblem(value: unknown): value is Problem {
+  const data = value as Partial<Problem> | null;
+  return typeof data?.code === "string" && typeof data.message === "string";
+}
 
 async function request<T>(path: string, body?: unknown): Promise<T> {
   let response: Response;
@@ -14,13 +37,22 @@ async function request<T>(path: string, body?: unknown): Promise<T> {
           },
     );
   } catch {
-    throw new Error("Cannot reach DJ Organizer. Is it still running in the terminal?");
+    throw new ApiError({
+      code: "offline",
+      message: "Cannot reach DJ Organizer. Is it still running in the terminal?",
+      params: {},
+    });
   }
   const data: unknown = await response.json().catch(() => null);
   if (!response.ok) {
-    const message = (data as { error?: unknown } | null)?.error;
-    throw new Error(
-      typeof message === "string" ? message : `The request failed (${response.status}).`,
+    throw new ApiError(
+      isProblem(data)
+        ? { code: data.code, message: data.message, params: data.params ?? {} }
+        : {
+            code: "failed",
+            message: `The request failed (${response.status}).`,
+            params: { status: response.status },
+          },
     );
   }
   return data as T;
@@ -40,4 +72,7 @@ export const httpApi: Api = {
   drives: () => request("/api/drives"),
   exportPlan: (drive) => request("/api/export/plan", { drive }),
   export: (drive) => request("/api/export", { drive }),
+  audioUrl: (track) => `/api/audio/${encodeURIComponent(track.id)}`,
+  // The size changes when the file is rewritten, so a new picture gets a new address.
+  coverUrl: (track) => `/api/cover/${encodeURIComponent(track.id)}?v=${track.sizeBytes}`,
 };

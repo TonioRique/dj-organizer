@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useRequest } from "../hooks/useRequest";
-import { formatSize, plural } from "../lib/library";
+import { useI18n } from "../i18n/I18n";
+import { problemText } from "../i18n/text";
 import type { Api, Drive, ExportPlan } from "../lib/types";
 import { Dialog } from "./Dialog";
 
@@ -11,6 +12,7 @@ type Props = {
 };
 
 export function ExportDialog({ api, onConfirm, onClose }: Props) {
+  const { t } = useI18n();
   const [attempt, setAttempt] = useState(0);
   const [chosen, setChosen] = useState<string | null>(null);
   const drives = useRequest(`drives ${attempt}`, api.drives);
@@ -24,27 +26,27 @@ export function ExportDialog({ api, onConfirm, onClose }: Props) {
 
   return (
     <Dialog
-      title="Export to USB"
+      title={t.export.title}
       onClose={onClose}
       footer={
         <>
-          <button type="button" className="button" onClick={onClose}>
-            {plan.data && toCopy === 0 ? "Close" : "Cancel"}
+          <button type="button" className="button button-outline" onClick={onClose}>
+            {plan.data && toCopy === 0 ? t.dialog.close : t.dialog.cancel}
           </button>
           <button
             type="button"
-            className="button button-primary"
+            className="button button-ink"
             disabled={!drive || !plan.data?.fits || toCopy === 0}
             onClick={() => drive && onConfirm(drive.serial)}
           >
-            Copy {plural(toCopy, "file")}
+            {t.export.copy(toCopy)}
           </button>
         </>
       }
     >
       {drives.data && drives.data.length > 0 && (
         <fieldset className="drives">
-          <legend className="field-label">Drive</legend>
+          <legend className="field-label">{t.export.drive}</legend>
           {drives.data.map((d) => (
             <label key={d.serial} className="drive">
               <input
@@ -55,11 +57,9 @@ export function ExportDialog({ api, onConfirm, onClose }: Props) {
                 onChange={() => setChosen(d.serial)}
               />
               <span className="drive-name">
-                {d.label || "Unnamed drive"} ({d.root.slice(0, 2)})
+                {d.label || t.export.unnamed} ({d.root.slice(0, 2)})
               </span>
-              <span className="drive-meta">
-                {d.fileSystem}, {formatSize(d.free)} free
-              </span>
+              <span className="drive-meta">{t.export.free(d.fileSystem, t.size(d.free))}</span>
             </label>
           ))}
         </fieldset>
@@ -67,20 +67,24 @@ export function ExportDialog({ api, onConfirm, onClose }: Props) {
 
       {error ? (
         <p className="dialog-lead warning" role="alert">
-          {error}
+          {problemText(t, error)}
         </p>
       ) : drives.data?.length === 0 ? (
-        <p className="dialog-lead">No USB drive found. Connect one and check again.</p>
+        <p className="dialog-lead">{t.export.noDrive}</p>
       ) : drive && plan.data ? (
         <PlanSummary drive={drive} plan={plan.data} />
       ) : (
-        <p className="dialog-lead">Comparing your library with the drive…</p>
+        <p className="dialog-lead">{t.export.comparing}</p>
       )}
 
       {(error || drives.data?.length === 0) && (
         <div>
-          <button type="button" className="button" onClick={() => setAttempt((n) => n + 1)}>
-            Check again
+          <button
+            type="button"
+            className="button button-outline"
+            onClick={() => setAttempt((n) => n + 1)}
+          >
+            {t.export.checkAgain}
           </button>
         </div>
       )}
@@ -89,11 +93,12 @@ export function ExportDialog({ api, onConfirm, onClose }: Props) {
 }
 
 function PlanSummary({ drive, plan }: { drive: Drive; plan: ExportPlan }) {
+  const { t } = useI18n();
   const isNew = plan.copy.filter((item) => item.status === "new").length;
   const counts = [
-    { status: "new", label: "New on the drive", count: isNew },
-    { status: "changed", label: "Changed since the last copy", count: plan.copy.length - isNew },
-    { status: "same", label: "Already there", count: plan.same },
+    { status: "new", label: t.export.new, count: isNew },
+    { status: "changed", label: t.export.changed, count: plan.copy.length - isNew },
+    { status: "same", label: t.export.same, count: plan.same },
   ];
   return (
     <>
@@ -107,33 +112,18 @@ function PlanSummary({ drive, plan }: { drive: Drive; plan: ExportPlan }) {
       </dl>
       {!plan.fits ? (
         <p className="dialog-lead warning" role="alert">
-          This copy needs {formatSize(plan.needed)} and the drive has {formatSize(plan.free)} free.
-          Pick another drive or free some space on it.
+          {t.export.noSpace(t.size(plan.needed), t.size(plan.free))}
         </p>
       ) : plan.copy.length === 0 ? (
-        <p className="dialog-lead">This drive already has every track. Nothing to copy.</p>
+        <p className="dialog-lead">{t.export.nothing}</p>
       ) : (
         <p className="dialog-lead">
-          {formatSize(plan.bytes)} to copy into <strong>{drive.dest}</strong>. Nothing on the drive
-          is deleted.
+          {t.export.toCopy(t.size(plan.bytes))} <strong>{drive.dest}</strong>. {t.export.keeps}
         </p>
       )}
-      {plan.extra > 0 && (
-        <p className="note">
-          {plural(plan.extra, "track")} on the drive {plan.extra === 1 ? "is" : "are"} not in the
-          library, or {plan.extra === 1 ? "is" : "are"} in another folder there. Files you organized
-          after the last export appear twice until you delete the old copies.
-        </p>
-      )}
-      {plan.tooBig.length > 0 && (
-        <p className="note">
-          Skipped, because FAT32 does not take files over 4 GB: {plan.tooBig.join(", ")}
-        </p>
-      )}
-      <p className="note">
-        This copies the music files. Rekordbox playlists, beat grids and hot cues are not included;
-        for those, export the drive from Rekordbox.
-      </p>
+      {plan.extra > 0 && <p className="note">{t.export.extra(plan.extra)}</p>}
+      {plan.tooBig.length > 0 && <p className="note">{t.export.tooBig(plan.tooBig.join(", "))}</p>}
+      <p className="note">{t.export.rekordbox}</p>
     </>
   );
 }

@@ -1,0 +1,502 @@
+import type { Language, Move } from "../lib/camelot";
+import type { JobKind, Role } from "../lib/types";
+
+type Count = (count: number) => string;
+
+function numbers(locale: string) {
+  const one = new Intl.NumberFormat(locale, { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+  const plain = new Intl.NumberFormat(locale, { maximumFractionDigits: 2 });
+  return {
+    number: (value: number) => plain.format(value),
+    size: (bytes: number) => {
+      if (bytes >= 1024 ** 3) return `${one.format(bytes / 1024 ** 3)} GB`;
+      if (bytes >= 1024 ** 2) return `${one.format(bytes / 1024 ** 2)} MB`;
+      return `${Math.round(bytes / 1024)} KB`;
+    },
+  };
+}
+
+const enCount =
+  (one: string, many: string): Count =>
+  (count) =>
+    `${count} ${count === 1 ? one : many}`;
+
+const en = {
+  ...numbers("en-US"),
+  tracks: enCount("track", "tracks"),
+  files: enCount("file", "files"),
+
+  language: { label: "Language", en: "English", pt: "Português" },
+  sound: { off: "Turn on preview sound", on: "Sound on" },
+  demo: {
+    footer:
+      "Demo with fictional tracks and covers. The previews are loops made in each track's key and tempo; in the app they play the track itself. Changes stay in this browser.",
+    restore: "Restore the demo library",
+  },
+
+  deck: {
+    label: "Deck",
+    status: { stopped: "Stopped", playing: "Playing", scratch: "Scratch", loading: "Loading" },
+    onDeck: (status: string) => `On the deck: ${status}`,
+    empty: "Nothing on the deck yet. Pick a track in the library or on the wheel.",
+    play: "Play",
+    pause: "Pause",
+    cue: "Back to start",
+    of: (time: string, length: string) => `${time} of ${length}`,
+    summary: (bpm: string, energy: string) => `${bpm} BPM, energy ${energy} of 10.`,
+    ofTotal: (total: string) => `of ${total}`,
+    hint: "Drag the record to scratch. The arrow keys nudge it, space plays or pauses.",
+    jog: (title: string, time: string, length: string) =>
+      `Jog wheel, ${title}, ${time} of ${length}`,
+    noCover: "This track has no cover in its tags",
+    cover: (title: string) => `Cover of ${title}, read from the tags`,
+    cannotPlay: "This file cannot be played here. The browser does not read its format.",
+    noSound: "This browser cannot play audio.",
+    unknown: "unknown",
+  },
+
+  suggest: {
+    title: "Mixes with this one",
+    lead: "Tracks in neighbouring keys mix without a clash. Hover to listen, click to load one on the deck.",
+    none: "No track in the library is in a key next to this one.",
+    noKey: "This track has no key yet. Analyze the audio to find what mixes with it.",
+    move: {
+      same: "Same key",
+      up: "One step forward: lifts the energy",
+      down: "One step back: calms it a little",
+      brighter: "Same key in major: brightens the mood",
+      darker: "Same key in minor: darkens the mood",
+    } satisfies Record<Move, string>,
+    load: (title: string) => `Load ${title} on the deck. Hover to listen.`,
+    idle: "No preview playing",
+    muted: "Turn on the sound to listen",
+  },
+
+  wheel: {
+    label: "Camelot wheel. Hover a key to hear a track in it, click to load it on the deck.",
+    hint: "Camelot wheel: yellow is minor, lavender is major. Neighbours on the wheel mix. Hover a key to listen.",
+    key: (key: string, name: string, count: number, title: string | null) =>
+      `${key}, ${name}, ${en.tracks(count)}` +
+      (title ? `. Hover to hear ${title}, click to load it on the deck` : ""),
+  },
+
+  library: {
+    title: "Library",
+    hint: "Select a track to load it on the deck",
+    folder: "Music folder",
+    folderPlaceholder: "D:\\Music",
+    scan: "Scan",
+    actions: "Library actions",
+    analyze: "Analyze audio",
+    analyzeHint: "Detects the BPM, key and energy that the files do not have",
+    organize: "Organize by genre",
+    export: "Export to USB",
+    undo: "Undo organize",
+    undoHint: (count: number) => `Puts ${en.files(count)} back where they were`,
+    stop: "Stop",
+    problems: enCount("problem", "problems"),
+    progress: (label: string, done: number, total: number) => `${label}, ${done} of ${total}`,
+    job: {
+      scan: "Reading tags",
+      analyze: "Listening to the audio",
+      organize: "Moving files",
+      undo: "Putting files back",
+      export: "Copying files",
+    } satisfies Record<JobKind, string>,
+    empty:
+      "Your tracks appear here after the first scan. Scanning only reads files, it changes nothing.",
+    emptyFolder: "There are no audio files in this folder.",
+    noMatch: "No track matches these filters.",
+  },
+
+  filters: {
+    label: "Filter the library",
+    search: "Search",
+    searchPlaceholder: "Title, artist or vibe",
+    genre: "Genre",
+    allGenres: "All genres",
+    bpm: "BPM",
+    bpmFrom: "Lowest BPM",
+    bpmTo: "Highest BPM",
+    from: "from",
+    to: "to",
+    energy: "Energy",
+    anyEnergy: "Any",
+    energyAtLeast: (energy: number) => `${energy} and up`,
+    mixes: (key: string) => `Only what mixes with the deck (${key})`,
+    shown: (shown: number, total: number) => `${shown} of ${en.tracks(total)}`,
+    clear: "Clear filters",
+  },
+
+  table: {
+    label: "Tracks",
+    track: "Track",
+    key: "Key",
+    bpm: "BPM",
+    energy: "Energy",
+    genre: "Genre",
+    load: (title: string) => `Load ${title} on the deck`,
+    edit: (title: string) => `Edit ${title}`,
+    editColumn: "Edit",
+    loaded: "on the deck",
+    mixes: "mixes with the deck",
+    needsAnalysis: "needs analysis",
+    energyValue: (energy: number, estimated: boolean) =>
+      `Energy ${energy} of 10${estimated ? ", estimated from the audio" : ""}`,
+    disagrees: (detected: string) => `The audio sounds like ${detected}`,
+    notInFolder: "Not in its genre folder yet",
+  },
+
+  editor: {
+    genre: "Genre",
+    energy: "Energy",
+    estimated: (energy: number) => `Estimated (${energy})`,
+    useEstimate: "Use the estimate",
+    role: "Role",
+    noRole: "None",
+    vibe: "Vibe",
+    vibePlaceholder: "dark, groovy",
+    fileGenre: "Use the genre from the file",
+    close: "Close",
+  },
+
+  roles: {
+    "warm-up": "warm-up",
+    build: "build",
+    peak: "peak",
+    closer: "closer",
+  } satisfies Record<Role, string>,
+  /** The backend's folder for tracks with no genre keeps its English name on disk. */
+  unknownGenre: "Unknown genre",
+
+  dialog: { cancel: "Cancel", close: "Close" },
+
+  organize: {
+    title: "Organize by genre",
+    move: (count: number) => `Move ${en.files(count)}`,
+    working: "Working out the moves…",
+    nothing: "Every track is already in its genre folder.",
+    lead: "Each track goes into a folder named after its genre. Nothing is overwritten or deleted, and you can undo this from the library.",
+    rekordbox:
+      "Rekordbox and other DJ software remember where each file was. After the move, tracks you already imported show as missing there until you relocate them.",
+    from: (folder: string) => `from ${folder}`,
+  },
+
+  export: {
+    title: "Export to USB",
+    copy: (count: number) => `Copy ${en.files(count)}`,
+    drive: "Drive",
+    unnamed: "Unnamed drive",
+    free: (fileSystem: string, free: string) => `${fileSystem}, ${free} free`,
+    noDrive: "No USB drive found. Connect one and check again.",
+    checkAgain: "Check again",
+    comparing: "Comparing your library with the drive…",
+    new: "New on the drive",
+    changed: "Changed since the last copy",
+    same: "Already there",
+    noSpace: (needed: string, free: string) =>
+      `This copy needs ${needed} and the drive has ${free} free. Pick another drive or free some space on it.`,
+    nothing: "This drive already has every track. Nothing to copy.",
+    toCopy: (size: string) => `${size} to copy into`,
+    keeps: "Nothing on the drive is deleted.",
+    extra: (count: number) =>
+      `${en.tracks(count)} on the drive ${count === 1 ? "is" : "are"} not in the library, or ${count === 1 ? "is" : "are"} in another folder there. Files you organized after the last export appear twice until you delete the old copies.`,
+    tooBig: (files: string) => `Skipped, because FAT32 does not take files over 4 GB: ${files}`,
+    rekordbox:
+      "This copies the music files. Rekordbox playlists, beat grids and hot cues are not included; for those, export the drive from Rekordbox.",
+  },
+
+  notice: {
+    loading: "Loading the library…",
+    firstScan: "Type the path of your music folder and scan it.",
+    inLibrary: (count: number) => `${en.tracks(count)} in the library.`,
+    scanStopped: "Scan stopped. The library is as it was.",
+    stopped: (done: number, total: number) =>
+      `Stopped after ${done} of ${total}. What was finished is kept.`,
+    scanned: (total: number, added: number, removed: number) => {
+      const changes = [added && `${added} new`, removed && `${removed} gone`].filter(Boolean);
+      return `Found ${en.tracks(total)}${changes.length ? `: ${changes.join(", ")}` : ""}.`;
+    },
+    analyzed: (count: number) => `Analyzed ${en.tracks(count)}.`,
+    moved: (count: number) => `Moved ${en.files(count)} into genre folders.`,
+    restored: (count: number) => `Put ${en.files(count)} back.`,
+    copied: (count: number, size: string, dest: string) =>
+      `Copied ${en.files(count)} (${size}) to ${dest}. Eject the drive before unplugging it.`,
+  },
+
+  /** Problems the backend reports, by code. Unknown codes show the backend's English text. */
+  problem: {
+    offline: () => "Cannot reach DJ Organizer. Is it still running in the terminal?",
+    failed: (p: { status?: unknown }) => `The request failed (${String(p.status)}).`,
+    busy: () => "Another task is still running.",
+    scan_first: () => "Scan a music folder first.",
+    folder_required: () => "Type the path of your music folder.",
+    folder_not_found: (p: { folder?: unknown }) => `Folder not found: ${String(p.folder)}`,
+    folder_unavailable: (p: { folder?: unknown }) =>
+      `The music folder is not available: ${String(p.folder)}`,
+    drive_unavailable: (p: { path?: unknown }) =>
+      `${String(p.path)} is not available. Is the drive still connected?`,
+    drive_gone: () => "That drive is no longer connected.",
+    drive_disconnected: (p: { copied?: unknown }) =>
+      `The drive was disconnected after ${String(p.copied)} files. Those are complete; connect it and export again to copy the rest.`,
+    copy_inside: () => "The copy cannot be inside the music folder, nor the other way around.",
+    no_space: () => "There is not enough free space on the drive.",
+    plan_changed: () => "The library changed since this preview. Check the new one first.",
+    nothing_to_undo: () => "There is nothing to undo.",
+    track_missing: () => "That track is no longer in the library.",
+    energy_range: () => "Energy goes from 1 to 10.",
+    role_invalid: () => "That role does not exist.",
+    unexpected: (p: { detail?: unknown }) => `Unexpected problem: ${String(p.detail)}`,
+  } as Record<string, (params: Record<string, unknown>) => string>,
+
+  /** Why one file failed. "os" and "decode" keep the text of the system or the decoder. */
+  fileProblem: {
+    too_short: "shorter than 5 seconds",
+    crashed: "the analysis crashed on this file",
+    too_big_fat32: "larger than 4 GB, the limit of FAT32",
+    gone: "no longer where it was moved to",
+  } as Record<string, string>,
+};
+
+export type Messages = typeof en;
+
+const ptCount =
+  (one: string, many: string): Count =>
+  (count) =>
+    `${count} ${count === 1 ? one : many}`;
+
+const pt: Messages = {
+  ...numbers("pt-BR"),
+  tracks: ptCount("faixa", "faixas"),
+  files: ptCount("arquivo", "arquivos"),
+
+  language: { label: "Idioma", en: "English", pt: "Português" },
+  sound: { off: "Ligar som das prévias", on: "Som ligado" },
+  demo: {
+    footer:
+      "Demonstração com faixas e capas fictícias. As prévias são loops feitos no tom e no BPM de cada faixa; no app, elas tocam a própria faixa. As mudanças ficam neste navegador.",
+    restore: "Restaurar a biblioteca de demonstração",
+  },
+
+  deck: {
+    label: "Deck",
+    status: { stopped: "Parado", playing: "Tocando", scratch: "Scratch", loading: "Carregando" },
+    onDeck: (status) => `No deck: ${status}`,
+    empty: "Nada no deck ainda. Escolha uma faixa na biblioteca ou na roda.",
+    play: "Tocar",
+    pause: "Pausar",
+    cue: "Voltar ao início",
+    of: (time, length) => `${time} de ${length}`,
+    summary: (bpm, energy) => `${bpm} BPM, energia ${energy} de 10.`,
+    ofTotal: (total) => `de ${total}`,
+    hint: "Arraste o disco para fazer scratch. As setas avançam aos poucos e o espaço toca ou pausa.",
+    jog: (title, time, length) => `Jog wheel, ${title}, ${time} de ${length}`,
+    noCover: "Esta faixa não tem capa nos metadados",
+    cover: (title) => `Capa de ${title}, lida dos metadados`,
+    cannotPlay: "Este arquivo não toca aqui. O navegador não lê esse formato.",
+    noSound: "Este navegador não consegue tocar áudio.",
+    unknown: "desconhecido",
+  },
+
+  suggest: {
+    title: "Combina com esta",
+    lead: "Faixas em tons vizinhos mixam sem choque. Passe o mouse para ouvir, clique para levar ao deck.",
+    none: "Nenhuma faixa da biblioteca está num tom vizinho a este.",
+    noKey: "Esta faixa ainda não tem tom. Analise o áudio para ver o que combina com ela.",
+    move: {
+      same: "Mesmo tom",
+      up: "Um passo à frente: sobe a energia",
+      down: "Um passo atrás: acalma um pouco",
+      brighter: "Mesmo tom em maior: clareia o clima",
+      darker: "Mesmo tom em menor: escurece o clima",
+    },
+    load: (title) => `Carregar ${title} no deck. Passe o mouse para ouvir.`,
+    idle: "Nenhuma prévia tocando",
+    muted: "Ligue o som para ouvir",
+  },
+
+  wheel: {
+    label:
+      "Roda Camelot. Passe o mouse em um tom para ouvir uma faixa nele, clique para levá-la ao deck.",
+    hint: "Roda Camelot: amarelo é tom menor, lavanda é maior. Vizinhos na roda combinam. Passe o mouse num tom para ouvir.",
+    key: (key, name, count, title) =>
+      `${key}, ${name}, ${pt.tracks(count)}` +
+      (title ? `. Passe o mouse para ouvir ${title}, clique para levá-la ao deck` : ""),
+  },
+
+  library: {
+    title: "Biblioteca",
+    hint: "Selecione uma faixa para carregar no deck",
+    folder: "Pasta de músicas",
+    folderPlaceholder: "D:\\Músicas",
+    scan: "Ler pasta",
+    actions: "Ações da biblioteca",
+    analyze: "Analisar áudio",
+    analyzeHint: "Detecta o BPM, o tom e a energia que os arquivos não têm",
+    organize: "Organizar por gênero",
+    export: "Exportar para USB",
+    undo: "Desfazer organização",
+    undoHint: (count) => `Devolve ${pt.files(count)} para onde estavam`,
+    stop: "Parar",
+    problems: ptCount("problema", "problemas"),
+    progress: (label, done, total) => `${label}, ${done} de ${total}`,
+    job: {
+      scan: "Lendo as tags",
+      analyze: "Ouvindo o áudio",
+      organize: "Movendo arquivos",
+      undo: "Devolvendo os arquivos",
+      export: "Copiando arquivos",
+    },
+    empty:
+      "Suas faixas aparecem aqui depois da primeira leitura. Ler a pasta só lê os arquivos, não muda nada.",
+    emptyFolder: "Não há arquivos de áudio nesta pasta.",
+    noMatch: "Nenhuma faixa passa por estes filtros.",
+  },
+
+  filters: {
+    label: "Filtrar a biblioteca",
+    search: "Buscar",
+    searchPlaceholder: "Título, artista ou clima",
+    genre: "Gênero",
+    allGenres: "Todos os gêneros",
+    bpm: "BPM",
+    bpmFrom: "BPM mínimo",
+    bpmTo: "BPM máximo",
+    from: "de",
+    to: "até",
+    energy: "Energia",
+    anyEnergy: "Qualquer",
+    energyAtLeast: (energy) => `${energy} ou mais`,
+    mixes: (key) => `Só o que combina com o deck (${key})`,
+    shown: (shown, total) => `${shown} de ${pt.tracks(total)}`,
+    clear: "Limpar filtros",
+  },
+
+  table: {
+    label: "Faixas",
+    track: "Faixa",
+    key: "Tom",
+    bpm: "BPM",
+    energy: "Energia",
+    genre: "Gênero",
+    load: (title) => `Carregar ${title} no deck`,
+    edit: (title) => `Editar ${title}`,
+    editColumn: "Editar",
+    loaded: "no deck",
+    mixes: "combina com o deck",
+    needsAnalysis: "falta analisar",
+    energyValue: (energy, estimated) =>
+      `Energia ${energy} de 10${estimated ? ", estimada pelo áudio" : ""}`,
+    disagrees: (detected) => `O áudio parece ${detected}`,
+    notInFolder: "Ainda fora da pasta do gênero",
+  },
+
+  editor: {
+    genre: "Gênero",
+    energy: "Energia",
+    estimated: (energy) => `Estimada (${energy})`,
+    useEstimate: "Usar a estimativa",
+    role: "Papel no set",
+    noRole: "Nenhum",
+    vibe: "Clima",
+    vibePlaceholder: "sombrio, dançante",
+    fileGenre: "Usar o gênero do arquivo",
+    close: "Fechar",
+  },
+
+  roles: {
+    "warm-up": "aquecimento",
+    build: "subida",
+    peak: "pico",
+    closer: "encerramento",
+  },
+  unknownGenre: "Gênero desconhecido",
+
+  dialog: { cancel: "Cancelar", close: "Fechar" },
+
+  organize: {
+    title: "Organizar por gênero",
+    move: (count) => `Mover ${pt.files(count)}`,
+    working: "Calculando o que vai mudar de lugar…",
+    nothing: "Todas as faixas já estão na pasta do seu gênero.",
+    lead: "Cada faixa vai para uma pasta com o nome do seu gênero. Nada é sobrescrito nem apagado, e dá para desfazer pela biblioteca.",
+    rekordbox:
+      "O Rekordbox e outros programas de DJ guardam onde cada arquivo estava. Depois de mover, as faixas que você já importou aparecem como ausentes lá até você usar o Relocate.",
+    from: (folder) => `de ${folder}`,
+  },
+
+  export: {
+    title: "Exportar para USB",
+    copy: (count) => `Copiar ${pt.files(count)}`,
+    drive: "Unidade",
+    unnamed: "Unidade sem nome",
+    free: (fileSystem, free) => `${fileSystem}, ${free} livres`,
+    noDrive: "Nenhum pen drive encontrado. Conecte um e verifique de novo.",
+    checkAgain: "Verificar de novo",
+    comparing: "Comparando a biblioteca com o pen drive…",
+    new: "Novas no pen drive",
+    changed: "Mudaram desde a última cópia",
+    same: "Já estão lá",
+    noSpace: (needed, free) =>
+      `Esta cópia precisa de ${needed} e o pen drive tem ${free} livres. Escolha outra unidade ou libere espaço nela.`,
+    nothing: "Este pen drive já tem todas as faixas. Nada a copiar.",
+    toCopy: (size) => `${size} para copiar em`,
+    keeps: "Nada é apagado do pen drive.",
+    extra: (count) =>
+      `${pt.tracks(count)} no pen drive não ${count === 1 ? "está" : "estão"} na biblioteca, ou ${count === 1 ? "está" : "estão"} em outra pasta lá. Arquivos que você organizou depois da última exportação aparecem duas vezes até você apagar as cópias antigas.`,
+    tooBig: (files) =>
+      `Ficaram de fora, porque o FAT32 não aceita arquivos acima de 4 GB: ${files}`,
+    rekordbox:
+      "Isto copia os arquivos de música. Playlists, beat grids e hot cues do Rekordbox não vão junto; para isso, exporte o pen drive pelo Rekordbox.",
+  },
+
+  notice: {
+    loading: "Carregando a biblioteca…",
+    firstScan: "Digite o caminho da sua pasta de músicas e leia a pasta.",
+    inLibrary: (count) => `${pt.tracks(count)} na biblioteca.`,
+    scanStopped: "Leitura interrompida. A biblioteca ficou como estava.",
+    stopped: (done, total) =>
+      `Parado depois de ${done} de ${total}. O que já tinha terminado foi mantido.`,
+    scanned: (total, added, removed) => {
+      const changes = [added && `${added} novas`, removed && `${removed} sumiram`].filter(Boolean);
+      return `${pt.tracks(total)} encontradas${changes.length ? `: ${changes.join(", ")}` : ""}.`;
+    },
+    analyzed: (count) => `${pt.tracks(count)} analisadas.`,
+    moved: (count) => `${pt.files(count)} movidos para as pastas de gênero.`,
+    restored: (count) => `${pt.files(count)} devolvidos.`,
+    copied: (count, size, dest) =>
+      `${pt.files(count)} copiados (${size}) para ${dest}. Ejete o pen drive antes de tirá-lo.`,
+  },
+
+  problem: {
+    offline: () => "Não foi possível falar com o DJ Organizer. Ele ainda está rodando no terminal?",
+    failed: (p) => `O pedido falhou (${String(p.status)}).`,
+    busy: () => "Outra tarefa ainda está rodando.",
+    scan_first: () => "Leia uma pasta de músicas primeiro.",
+    folder_required: () => "Digite o caminho da sua pasta de músicas.",
+    folder_not_found: (p) => `Pasta não encontrada: ${String(p.folder)}`,
+    folder_unavailable: (p) => `A pasta de músicas não está disponível: ${String(p.folder)}`,
+    drive_unavailable: (p) =>
+      `${String(p.path)} não está disponível. O pen drive ainda está conectado?`,
+    drive_gone: () => "Esse pen drive não está mais conectado.",
+    drive_disconnected: (p) =>
+      `O pen drive foi desconectado depois de ${String(p.copied)} arquivos. Esses estão completos; conecte de novo e exporte para copiar o resto.`,
+    copy_inside: () => "A cópia não pode ficar dentro da pasta de músicas, nem o contrário.",
+    no_space: () => "Não há espaço livre suficiente no pen drive.",
+    plan_changed: () => "A biblioteca mudou desde esta prévia. Confira a nova antes.",
+    nothing_to_undo: () => "Não há nada para desfazer.",
+    track_missing: () => "Essa faixa não está mais na biblioteca.",
+    energy_range: () => "A energia vai de 1 a 10.",
+    role_invalid: () => "Esse papel não existe.",
+    unexpected: (p) => `Problema inesperado: ${String(p.detail)}`,
+  },
+
+  fileProblem: {
+    too_short: "tem menos de 5 segundos",
+    crashed: "a análise travou neste arquivo",
+    too_big_fat32: "maior que 4 GB, o limite do FAT32",
+    gone: "não está mais onde foi colocado",
+  },
+};
+
+export const MESSAGES: Record<Language, Messages> = { en, pt };

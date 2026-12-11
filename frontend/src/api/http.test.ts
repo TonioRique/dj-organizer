@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from "vitest";
-import { httpApi } from "./http";
+import { ApiError, httpApi } from "./http";
 
 const answer = (status: number, body: string) =>
   vi.stubGlobal(
@@ -19,9 +19,18 @@ it("sends changes as JSON, which the backend requires", async () => {
   });
 });
 
-it("passes on the backend's explanation", async () => {
-  answer(400, '{"error":"Folder not found: X"}');
-  await expect(httpApi.scan("X")).rejects.toThrow("Folder not found: X");
+it("passes on the backend's problem, with its code and values", async () => {
+  answer(
+    400,
+    '{"error":"Folder not found: X","code":"folder_not_found","message":"Folder not found: X","params":{"folder":"X"}}',
+  );
+  const error = await httpApi.scan("X").catch((e: unknown) => e);
+  expect(error).toBeInstanceOf(ApiError);
+  expect((error as ApiError).problem).toEqual({
+    code: "folder_not_found",
+    message: "Folder not found: X",
+    params: { folder: "X" },
+  });
 });
 
 it("explains answers that are not JSON and a backend that is gone", async () => {

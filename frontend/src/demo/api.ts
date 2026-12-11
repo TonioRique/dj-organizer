@@ -1,9 +1,11 @@
 import type { CamelotKey } from "../lib/camelot";
 import { fileNameOf, folderOf } from "../lib/library";
 import type { Api, Drive, ExportPlan, Job, Move, Track } from "../lib/types";
+import { ApiError } from "../api/http";
+import { demoCover } from "./covers";
 import { sampleDrives, sampleTracks } from "./sample-library";
 
-const STORAGE_KEY = "dj-organizer:demo:v2";
+const STORAGE_KEY = "dj-organizer:demo:v3";
 
 export type DemoDrive = Drive & { files: Record<string, number> };
 type State = { tracks: Track[]; drives: DemoDrive[]; lastMoves: Move[] };
@@ -134,7 +136,13 @@ export function createDemoApi(stepMs = 60): Api {
 
   function driveBy(serial: string): DemoDrive {
     const drive = state.drives.find((d) => d.serial === serial);
-    if (!drive) throw new Error("That drive is no longer connected.");
+    if (!drive) {
+      throw new ApiError({
+        code: "drive_gone",
+        message: "That drive is no longer connected.",
+        params: {},
+      });
+    }
     return drive;
   }
 
@@ -208,5 +216,8 @@ export function createDemoApi(stepMs = 60): Api {
         return { copied: plan.copy.length, bytes: plan.bytes, errors: [], dest: drive.dest };
       });
     },
+    // The fictional tracks have no files: the player makes a loop in their key and tempo.
+    audioUrl: () => null,
+    coverUrl: (track) => demoCover(Number.parseInt(track.id.slice(1), 10) - 1),
   };
 }

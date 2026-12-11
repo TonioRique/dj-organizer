@@ -25,6 +25,8 @@ export type Track = {
   /** Path inside the music folder, with forward slashes: "Unsorted/track.mp3". */
   path: string;
   sizeBytes: number;
+  /** Length in seconds, from the file. Null when it could not be read. */
+  duration: number | null;
   /** Whether the file is in the folder of its genre. */
   inPlace: boolean;
 };
@@ -71,12 +73,21 @@ export type ExportPlan = {
   extra: number;
 };
 
+/**
+ * A problem reported by the backend. `code` and `params` let the interface word it in the
+ * language on screen; `message` is the English text, used when a code is not known here.
+ */
+export type Problem = { code: string; message: string; params: Record<string, unknown> };
+
+/** Something that went wrong with one file while the task went on with the others. */
+export type FileProblem = { file: string; code: string; message: string };
+
 type JobResults = {
   scan: { total: number; added: number; updated: number; moved: number; removed: number };
-  analyze: { total: number; analyzed: number; errors: string[] };
-  organize: { moved: number; errors: string[] };
-  undo: { restored: number; errors: string[] };
-  export: { copied: number; bytes: number; errors: string[]; dest: string };
+  analyze: { total: number; analyzed: number; errors: FileProblem[] };
+  organize: { moved: number; errors: FileProblem[] };
+  undo: { restored: number; errors: FileProblem[] };
+  export: { copied: number; bytes: number; errors: FileProblem[]; dest: string };
 };
 export type JobKind = keyof JobResults;
 
@@ -85,7 +96,7 @@ export type Job = JobBase &
   (
     | { status: "idle"; kind: null; result: null; error: null }
     | { status: "running" | "cancelled"; kind: JobKind; result: null; error: null }
-    | { status: "failed"; kind: JobKind; result: null; error: string }
+    | { status: "failed"; kind: JobKind; result: null; error: Problem }
     | { [K in JobKind]: { status: "done"; kind: K; result: JobResults[K]; error: null } }[JobKind]
   );
 
@@ -103,4 +114,8 @@ export type Api = {
   drives(): Promise<Drive[]>;
   exportPlan(serial: string): Promise<ExportPlan>;
   export(serial: string): Promise<Job>;
+  /** Where the browser can fetch the track's audio. Null when there is no file (the demo). */
+  audioUrl(track: Track): string | null;
+  /** The picture embedded in the file, if it has one; the address may also answer 404. */
+  coverUrl(track: Track): string | null;
 };

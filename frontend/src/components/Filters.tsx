@@ -1,10 +1,13 @@
-import type { CSSProperties } from "react";
-import { keyColor, musicalName } from "../lib/camelot";
-import type { Filters as FilterState } from "../lib/library";
+import { useI18n } from "../i18n/I18n";
+import { genreLabel } from "../i18n/text";
+import type { CamelotKey } from "../lib/camelot";
+import { EMPTY_FILTERS, type Filters as FilterState } from "../lib/library";
 
 type Props = {
   filters: FilterState;
   genres: string[];
+  /** Key of the track on the deck, for "only what mixes with it". */
+  deckKey: CamelotKey | null;
   shown: number;
   total: number;
   onChange: (filters: FilterState) => void;
@@ -15,51 +18,50 @@ function toNumber(value: string): number | null {
   return Number.isFinite(number) ? number : null;
 }
 
-export function Filters({ filters, genres, shown, total, onChange }: Props) {
+export function Filters({ filters, genres, deckKey, shown, total, onChange }: Props) {
+  const { t } = useI18n();
   const set = (patch: Partial<FilterState>) => onChange({ ...filters, ...patch });
-  const active =
-    filters.query !== "" ||
-    filters.genre !== null ||
-    filters.bpmMin !== null ||
-    filters.bpmMax !== null ||
-    filters.compatibleWith !== null ||
-    filters.energyMin !== null;
+  const active = (Object.keys(EMPTY_FILTERS) as (keyof FilterState)[]).some(
+    (name) => filters[name] !== EMPTY_FILTERS[name],
+  );
 
   return (
     <form
       className="filters"
       role="search"
-      aria-label="Filter the library"
+      aria-label={t.filters.label}
       onSubmit={(e) => e.preventDefault()}
     >
       <label className="field field-search">
-        <span className="field-label">Search</span>
+        <span className="field-label">{t.filters.search}</span>
         <input
           type="search"
           value={filters.query}
-          placeholder="Title, artist or vibe"
+          placeholder={t.filters.searchPlaceholder}
           onChange={(e) => set({ query: e.target.value })}
         />
       </label>
       <label className="field">
-        <span className="field-label">Genre</span>
+        <span className="field-label">{t.filters.genre}</span>
         <select
           value={filters.genre ?? ""}
           onChange={(e) => set({ genre: e.target.value || null })}
         >
-          <option value="">All genres</option>
+          <option value="">{t.filters.allGenres}</option>
           {genres.map((genre) => (
-            <option key={genre}>{genre}</option>
+            <option key={genre} value={genre}>
+              {genreLabel(t, genre)}
+            </option>
           ))}
         </select>
       </label>
       <fieldset className="field field-range">
-        <legend className="field-label">BPM</legend>
+        <legend className="field-label">{t.filters.bpm}</legend>
         <input
           type="number"
           inputMode="numeric"
-          aria-label="Lowest BPM"
-          placeholder="from"
+          aria-label={t.filters.bpmFrom}
+          placeholder={t.filters.from}
           min={60}
           max={200}
           value={filters.bpmMin ?? ""}
@@ -68,8 +70,8 @@ export function Filters({ filters, genres, shown, total, onChange }: Props) {
         <input
           type="number"
           inputMode="numeric"
-          aria-label="Highest BPM"
-          placeholder="to"
+          aria-label={t.filters.bpmTo}
+          placeholder={t.filters.to}
           min={60}
           max={200}
           value={filters.bpmMax ?? ""}
@@ -77,56 +79,37 @@ export function Filters({ filters, genres, shown, total, onChange }: Props) {
         />
       </fieldset>
       <label className="field">
-        <span className="field-label">Energy</span>
+        <span className="field-label">{t.filters.energy}</span>
         <select
           value={filters.energyMin ?? ""}
           onChange={(e) => set({ energyMin: toNumber(e.target.value) })}
         >
-          <option value="">Any</option>
+          <option value="">{t.filters.anyEnergy}</option>
           {[3, 5, 7, 9].map((energy) => (
             <option key={energy} value={energy}>
-              {energy} and up
+              {t.filters.energyAtLeast(energy)}
             </option>
           ))}
         </select>
       </label>
 
       <div className="filters-summary">
-        {filters.compatibleWith && (
-          <button
-            type="button"
-            className="chip"
-            style={{ "--key-color": keyColor(filters.compatibleWith) } as CSSProperties}
-            onClick={() => set({ compatibleWith: null })}
-            aria-label={`Stop showing only tracks that mix with ${filters.compatibleWith}`}
-          >
-            <span className="chip-dot" aria-hidden="true" />
-            Mixes with {filters.compatibleWith}
-            <span className="chip-sub">{musicalName(filters.compatibleWith)}</span>
-            <span aria-hidden="true" className="chip-x">
-              ×
-            </span>
-          </button>
+        {deckKey && (
+          <label className="check">
+            <input
+              type="checkbox"
+              checked={filters.compatibleWith !== null}
+              onChange={(e) => set({ compatibleWith: e.target.checked ? deckKey : null })}
+            />
+            {t.filters.mixes(deckKey)}
+          </label>
         )}
         <p className="count" aria-live="polite">
-          <strong>{shown}</strong> of {total} tracks
+          {t.filters.shown(shown, total)}
         </p>
         {active && (
-          <button
-            type="button"
-            className="link-button"
-            onClick={() =>
-              onChange({
-                query: "",
-                genre: null,
-                bpmMin: null,
-                bpmMax: null,
-                compatibleWith: null,
-                energyMin: null,
-              })
-            }
-          >
-            Clear filters
+          <button type="button" className="link-button" onClick={() => onChange(EMPTY_FILTERS)}>
+            {t.filters.clear}
           </button>
         )}
       </div>

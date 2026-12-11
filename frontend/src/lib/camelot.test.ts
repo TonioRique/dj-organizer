@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { ALL_KEYS, compatibleKeys, isCompatible, keyColor, musicalName, parseKey } from "./camelot";
+import {
+  ALL_KEYS,
+  compatibleKeys,
+  isCompatible,
+  moveBetween,
+  musicalName,
+  parseKey,
+} from "./camelot";
 
 describe("parseKey", () => {
   it("reads keys in either case and with spaces around them", () => {
@@ -34,13 +41,24 @@ describe("compatibleKeys", () => {
   });
 });
 
-describe("naming and color", () => {
-  it("names every key and gives minor keys a darker shade", () => {
+describe("naming", () => {
+  it("names every key in English and in Portuguese", () => {
     expect(ALL_KEYS).toHaveLength(24);
     for (const key of ALL_KEYS) expect(musicalName(key)).toBeTruthy();
     expect(musicalName("8A")).toBe("A minor");
     expect(musicalName("8B")).toBe("C major");
-    expect(keyColor("8A")).toContain("0.74");
-    expect(keyColor("8B")).toContain("0.84");
+    expect(musicalName("1A")).toBe("A♭ minor");
+    expect(musicalName("8A", "pt")).toBe("Lá menor");
+    expect(musicalName("8B", "pt")).toBe("Dó maior");
+    expect(musicalName("9Z")).toBeUndefined();
+  });
+
+  it("says what a move on the wheel does to the mood", () => {
+    expect(moveBetween("8A", "9A")).toBe("up");
+    expect(moveBetween("1A", "12A")).toBe("down");
+    expect(moveBetween("8A", "8B")).toBe("brighter");
+    expect(moveBetween("8B", "8A")).toBe("darker");
+    expect(moveBetween("8A", "8A")).toBe("same");
+    expect(moveBetween("8A", "3A")).toBeNull();
   });
 });

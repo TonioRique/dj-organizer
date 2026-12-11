@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { sampleTracks } from "../demo/sample-library";
-import { EMPTY_FILTERS, filterTracks, formatSize, plural, sortTracks } from "./library";
+import { MESSAGES } from "../i18n/messages";
+import { EMPTY_FILTERS, filterTracks, sortTracks, trackForKey } from "./library";
 
 const tracks = sampleTracks();
 
@@ -59,11 +60,28 @@ describe("sortTracks", () => {
   });
 });
 
-describe("labels", () => {
+describe("trackForKey", () => {
+  it("picks the track in that key closest in tempo to the deck, never the deck itself", () => {
+    const deck = tracks.find((t) => t.title === "Low Orbit")!;
+    const pick = trackForKey(tracks, "8A", deck)!;
+    expect(pick.key).toBe("8A");
+    expect(pick.id).not.toBe(deck.id);
+    for (const other of tracks.filter((t) => t.key === "8A" && t.id !== deck.id)) {
+      expect(Math.abs(pick.bpm! - deck.bpm!)).toBeLessThanOrEqual(Math.abs(other.bpm! - deck.bpm!));
+    }
+    expect(trackForKey([], "12A", null)).toBeNull();
+  });
+});
+
+describe("labels in both languages", () => {
   it("formats sizes and counts", () => {
-    expect(formatSize(1536)).toBe("2 KB");
-    expect(formatSize(5 * 1024 ** 2)).toBe("5.0 MB");
-    expect(formatSize(13.9 * 1024 ** 3)).toBe("13.9 GB");
-    expect([plural(1, "file"), plural(0, "file")]).toEqual(["1 file", "0 files"]);
+    const { en, pt } = MESSAGES;
+    expect(en.size(1536)).toBe("2 KB");
+    expect(en.size(5 * 1024 ** 2)).toBe("5.0 MB");
+    expect(en.size(13.9 * 1024 ** 3)).toBe("13.9 GB");
+    expect(pt.size(13.9 * 1024 ** 3)).toBe("13,9 GB");
+    expect([en.files(1), en.files(0)]).toEqual(["1 file", "0 files"]);
+    expect([pt.tracks(1), pt.tracks(2)]).toEqual(["1 faixa", "2 faixas"]);
+    expect(pt.number(123.5)).toBe("123,5");
   });
 });

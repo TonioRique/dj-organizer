@@ -109,12 +109,21 @@ export function needsAnalysis(track: Track): boolean {
   return track.bpm === null || track.key === null || track.energy === null;
 }
 
-export function formatSize(bytes: number): string {
-  if (bytes >= 1024 ** 3) return `${(bytes / 1024 ** 3).toFixed(1)} GB`;
-  if (bytes >= 1024 ** 2) return `${(bytes / 1024 ** 2).toFixed(1)} MB`;
-  return `${Math.round(bytes / 1024)} KB`;
-}
-
-export function plural(count: number, noun: string): string {
-  return `${count} ${noun}${count === 1 ? "" : "s"}`;
+/**
+ * The track to play for a key: the one closest in tempo to the deck, so that a preview or a
+ * suggestion is something that could really be mixed. Never the track already on the deck.
+ */
+export function trackForKey(tracks: Track[], key: CamelotKey, deck: Track | null): Track | null {
+  let best: Track | null = null;
+  let bestDistance = Number.POSITIVE_INFINITY;
+  for (const track of tracks) {
+    if (track.key !== key || track.id === deck?.id) continue;
+    const distance =
+      deck?.bpm != null && track.bpm !== null ? Math.abs(track.bpm - deck.bpm) : 1000;
+    if (distance < bestDistance) {
+      best = track;
+      bestDistance = distance;
+    }
+  }
+  return best;
 }

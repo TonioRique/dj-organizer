@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
+import { toProblem } from "../api/http";
+import type { Problem } from "../lib/types";
 
-type Result<T> = { data: T | null; error: string | null };
+type Result<T> = { data: T | null; error: Problem | null };
 
 /** Loads something when the component appears and again whenever `key` changes. */
 export function useRequest<T>(key: string, load: () => Promise<T>): Result<T> {
@@ -19,7 +21,7 @@ export function useRequest<T>(key: string, load: () => Promise<T>): Result<T> {
         setState({
           key,
           data: null,
-          error: error instanceof Error ? error.message : String(error),
+          error: toProblem(error),
         }),
     );
     return () => {

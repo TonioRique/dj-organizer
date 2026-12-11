@@ -142,6 +142,7 @@ export function sampleTracks(): Track[] {
       role,
       path: `${folder}/${artist} - ${fileName(title)}`,
       sizeBytes: sizeKb * 1024,
+      duration: null,
     }),
   );
 }

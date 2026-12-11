@@ -54,46 +54,41 @@ export const ALL_KEYS: CamelotKey[] = (["A", "B"] as const).flatMap((mode) =>
   Array.from({ length: 12 }, (_, index) => formatKey({ number: index + 1, mode })),
 );
 
-/** One hue per position on the wheel, so a key keeps its color everywhere in the app. */
-export function keyHue(key: string): number {
-  const parsed = parseKey(key);
-  return parsed ? ((parsed.number - 1) * 30 + 200) % 360 : 0;
-}
+export type Language = "en" | "pt";
 
-export function keyColor(key: string): string {
-  const parsed = parseKey(key);
-  if (!parsed) return "var(--ink-faint)";
-  const lightness = parsed.mode === "A" ? 0.74 : 0.84;
-  return `oklch(${lightness} 0.11 ${keyHue(key)})`;
-}
-
-const MUSICAL_NAMES: Record<CamelotKey, string> = {
-  "1A": "A♭ minor",
-  "2A": "E♭ minor",
-  "3A": "B♭ minor",
-  "4A": "F minor",
-  "5A": "C minor",
-  "6A": "G minor",
-  "7A": "D minor",
-  "8A": "A minor",
-  "9A": "E minor",
-  "10A": "B minor",
-  "11A": "F♯ minor",
-  "12A": "D♭ minor",
-  "1B": "B major",
-  "2B": "F♯ major",
-  "3B": "D♭ major",
-  "4B": "A♭ major",
-  "5B": "E♭ major",
-  "6B": "B♭ major",
-  "7B": "F major",
-  "8B": "C major",
-  "9B": "G major",
-  "10B": "D major",
-  "11B": "A major",
-  "12B": "E major",
+// The root note of each position, as a pitch class (0 is C), for the minor and the major ring.
+const MINOR_ROOTS = [8, 3, 10, 5, 0, 7, 2, 9, 4, 11, 6, 1];
+const MAJOR_ROOTS = [11, 6, 1, 8, 3, 10, 5, 0, 7, 2, 9, 4];
+const NOTES: Record<Language, string[]> = {
+  en: ["C", "D♭", "D", "E♭", "E", "F", "F♯", "G", "A♭", "A", "B♭", "B"],
+  pt: ["Dó", "Ré♭", "Ré", "Mi♭", "Mi", "Fá", "Fá♯", "Sol", "Lá♭", "Lá", "Si♭", "Si"],
+};
+const MODES: Record<Language, Record<Mode, string>> = {
+  en: { A: "minor", B: "major" },
+  pt: { A: "menor", B: "maior" },
 };
 
-export function musicalName(key: string): string | undefined {
-  return isKey(key) ? MUSICAL_NAMES[key as CamelotKey] : undefined;
+/** The root note of the key as a pitch class, 0 being C. */
+export function rootOf(key: CamelotKey): number {
+  const parsed = parseKey(key)!;
+  return (parsed.mode === "A" ? MINOR_ROOTS : MAJOR_ROOTS)[parsed.number - 1]!;
+}
+
+/** The key in staff notation: "A minor", or "Lá menor" in Portuguese. */
+export function musicalName(key: string, language: Language = "en"): string | undefined {
+  const parsed = parseKey(key);
+  if (!parsed) return undefined;
+  return `${NOTES[language][rootOf(key as CamelotKey)]} ${MODES[language][parsed.mode]}`;
+}
+
+export type Move = "same" | "up" | "down" | "brighter" | "darker";
+
+/** What going from one key to a compatible one does to the mood of a mix. */
+export function moveBetween(from: CamelotKey, to: CamelotKey): Move | null {
+  const a = parseKey(from);
+  const b = parseKey(to);
+  if (!a || !b || !isCompatible(from, to)) return null;
+  if (a.mode !== b.mode) return b.mode === "B" ? "brighter" : "darker";
+  if (a.number === b.number) return "same";
+  return wrap(a.number + 1) === b.number ? "up" : "down";
 }

@@ -1,41 +1,127 @@
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { beforeAll, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { ApiError } from "./api/http";
 import { App } from "./App";
-import { createDemoApi } from "./demo/api";
+import { createDemoApi, resetDemo } from "./demo/api";
+import { LanguageProvider } from "./i18n/I18n";
 import type { Api, Job } from "./lib/types";
 
-beforeAll(() => {
-  // jsdom has no canvas.
-  HTMLCanvasElement.prototype.getContext = vi.fn(() => null) as never;
+beforeEach(() => {
+  resetDemo();
+  localStorage.clear();
 });
 
 async function open(overrides: Partial<Api> = {}) {
   const user = userEvent.setup();
-  render(<App api={{ ...createDemoApi(0), ...overrides }} />);
-  await waitFor(() => expect(status()).not.toHaveTextContent("Loading"));
+  render(
+    <LanguageProvider>
+      <App api={{ ...createDemoApi(0), ...overrides }} />
+    </LanguageProvider>,
+  );
+  await waitFor(() => expect(status()).not.toHaveTextContent(/Loading|Carregando/));
   return user;
 }
 
 const status = () => screen.getByRole("status");
 const button = (name: string | RegExp) => screen.getByRole("button", { name });
-const rows = () =>
-  within(screen.getByRole("region", { name: "Tracks" }))
-    .getAllByRole("row")
-    .slice(1);
+const table = () => within(screen.getByRole("region", { name: /^(Tracks|Faixas)$/ }));
+const rows = () => table().getAllByRole("row").slice(1);
+const deck = () => within(screen.getByRole("region", { name: "Deck" }));
+
+describe("language", () => {
+  it("starts in English and switches every text to Portuguese, and back", async () => {
+    const user = await open();
+    expect(document.documentElement.lang).toBe("en");
+    expect(screen.getByRole("heading", { name: "Library" })).toBeInTheDocument();
+    expect(status()).toHaveTextContent("32 tracks in the library.");
+    expect(button("English")).toHaveAttribute("aria-pressed", "true");
+
+    await user.click(button("Português"));
+    expect(document.documentElement.lang).toBe("pt-BR");
+    expect(screen.getByRole("heading", { name: "Biblioteca" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Combina com esta" })).toBeInTheDocument();
+    expect(status()).toHaveTextContent("32 faixas na biblioteca.");
+    expect(button("Ligar som das prévias")).toBeInTheDocument();
+    expect(button("Exportar para USB")).toBeInTheDocument();
+    expect(screen.getByRole("columnheader", { name: "Tom" })).toBeInTheDocument();
+    expect(localStorage.getItem("dj-organizer:language")).toBe("pt");
+
+    await user.click(button("English"));
+    expect(screen.getByRole("heading", { name: "Library" })).toBeInTheDocument();
+  });
+
+  it("remembers the choice", async () => {
+    localStorage.setItem("dj-organizer:language", "pt");
+    await open();
+    expect(screen.getByRole("heading", { name: "Biblioteca" })).toBeInTheDocument();
+  });
+
+  it("words the backend's problems in the language on screen", async () => {
+    const failed: Job = {
+      id: 1,
+      kind: "scan",
+      status: "failed",
+      done: 0,
+      total: 0,
+      current: "",
+      result: null,
+      error: {
+        code: "folder_not_found",
+        message: "Folder not found: D:\\Nope",
+        params: { folder: "D:\\Nope" },
+      },
+    };
+    const user = await open({ scan: async () => failed });
+    await user.click(button("Português"));
+    await user.click(button("Ler pasta"));
+    await waitFor(() => expect(status()).toHaveTextContent("Pasta não encontrada: D:\\Nope"));
+    await user.click(button("English"));
+    expect(status()).toHaveTextContent("Folder not found: D:\\Nope");
+  });
+});
+
+describe("deck", () => {
+  it("starts with the slowest track and loads the one picked in the table", async () => {
+    const user = await open();
+    expect(deck().getByRole("heading", { level: 1 })).toHaveTextContent("Corner Store Sunday");
+
+    await user.click(button("Load Low Orbit on the deck"));
+    expect(deck().getByRole("heading", { level: 1 })).toHaveTextContent("Low Orbit");
+    expect(deck().getByText(/8A, A minor, 124 BPM, energy 5 of 10/)).toBeInTheDocument();
+    expect(button("Load Low Orbit on the deck")).toHaveAttribute("aria-current", "true");
+  });
+
+  it("suggests tracks in neighbouring keys and loads one", async () => {
+    const user = await open();
+    await user.click(button("Load Low Orbit on the deck"));
+    const suggestions = within(screen.getByRole("complementary", { name: "Mixes with this one" }));
+    const picks = suggestions.getAllByRole("button", { name: /Hover to listen\.$/ });
+    expect(picks.length).toBeGreaterThan(0);
+    expect(suggestions.getByText("Same key in major: brightens the mood")).toBeInTheDocument();
+
+    await user.click(picks[0]!);
+    expect(deck().getByRole("heading", { level: 1 })).not.toHaveTextContent("Low Orbit");
+  });
+
+  it("filters to what mixes with the deck", async () => {
+    const user = await open();
+    await user.click(button("Load Low Orbit on the deck"));
+    await user.click(screen.getByRole("checkbox", { name: /mixes with the deck \(8A\)/ }));
+    const keys = rows().map((row) => within(row).queryByText(/^\d+[AB]$/)?.textContent);
+    expect(rows().length).toBeLessThan(32);
+    for (const key of keys) expect(["7A", "8A", "9A", "8B"]).toContain(key);
+  });
+});
 
 describe("library", () => {
-  it("filters the table with the search box and the wheel", async () => {
+  it("filters the table with the search box", async () => {
     const user = await open();
     expect(rows()).toHaveLength(32);
-
     await user.type(screen.getByRole("searchbox"), "unit nine");
     expect(rows()).toHaveLength(4);
-
     await user.click(button("Clear filters"));
-    await user.click(button(/^8A,/));
-    expect(button(/Stop showing only tracks that mix with 8A/)).toBeInTheDocument();
-    expect(rows().length).toBeLessThan(32);
+    expect(rows()).toHaveLength(32);
   });
 
   it("asks for a folder the first time and scans the one that was typed", async () => {
@@ -54,11 +140,11 @@ describe("library", () => {
 
   it("edits a track and goes back to the genre of the file", async () => {
     const user = await open();
-    await user.click(button(/^Low Orbit/));
+    await user.click(button("Edit Low Orbit"));
     const editor = within(screen.getByRole("group", { name: "Edit Low Orbit" }));
 
     await user.selectOptions(editor.getByLabelText("Energy"), "9");
-    const row = button(/^Low Orbit/).closest("tr")!;
+    const row = button("Load Low Orbit on the deck").closest("tr")!;
     expect(await within(row).findByLabelText("Energy 9 of 10")).toBeInTheDocument();
 
     await user.clear(editor.getByLabelText("Genre"));
@@ -89,7 +175,7 @@ describe("organize", () => {
     await waitFor(() => expect(screen.getAllByText("Unsorted/").length).toBeGreaterThan(0));
   });
 
-  it("lists the files that could not be moved", async () => {
+  it("lists the files that could not be moved, in the language on screen", async () => {
     const job: Job = {
       id: 1,
       kind: "organize",
@@ -98,13 +184,23 @@ describe("organize", () => {
       total: 2,
       current: "",
       error: null,
-      result: { moved: 1, errors: ["one.mp3: in use"] },
+      result: {
+        moved: 1,
+        errors: [
+          { file: "one.mp3", code: "os", message: "in use" },
+          { file: "two.mp3", code: "gone", message: "no longer where it was moved to" },
+        ],
+      },
     };
     const user = await open({ organize: async () => job });
     await user.click(button("Organize by genre"));
     await user.click(button(/^Move \d+ files$/));
-    expect(await screen.findByText("1 problem")).toBeInTheDocument();
+    expect(await screen.findByText("2 problems")).toBeInTheDocument();
     expect(screen.getByText("one.mp3: in use")).toBeInTheDocument();
+
+    await user.click(button("Português"));
+    expect(screen.getByText("2 problemas")).toBeInTheDocument();
+    expect(screen.getByText("two.mp3: não está mais onde foi colocado")).toBeInTheDocument();
   });
 });
 
@@ -160,8 +256,11 @@ describe("tasks", () => {
     expect(button("Scan")).toBeEnabled();
   });
 
-  it("says when the backend is gone", async () => {
-    await open({ library: () => Promise.reject(new Error("Cannot reach DJ Organizer.")) });
+  it("says when the backend is gone, in either language", async () => {
+    const offline = new ApiError({ code: "offline", message: "Cannot reach", params: {} });
+    const user = await open({ library: () => Promise.reject(offline) });
     expect(status()).toHaveTextContent("Cannot reach DJ Organizer.");
+    await user.click(button("Português"));
+    expect(status()).toHaveTextContent("Não foi possível falar com o DJ Organizer.");
   });
 });

@@ -1,55 +1,69 @@
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { useState } from "react";
-import { describe, expect, it } from "vitest";
-import type { CamelotKey } from "../lib/camelot";
+import { describe, expect, it, vi } from "vitest";
+import { sampleTracks } from "../demo/sample-library";
+import { LanguageProvider } from "../i18n/I18n";
+import type { Language } from "../lib/camelot";
+import { trackForKey } from "../lib/library";
 import { CamelotWheel } from "./CamelotWheel";
 
-function Harness() {
-  const [selected, setSelected] = useState<CamelotKey | null>(null);
-  return (
-    <CamelotWheel
-      counts={
-        new Map([
-          ["8A", 3],
-          ["9A", 1],
-        ])
-      }
-      selected={selected}
-      current={null}
-      onSelect={setSelected}
-    />
+const tracks = sampleTracks().filter((t) => t.key === "8A" || t.key === "9A");
+const deck = tracks.find((t) => t.title === "Low Orbit")!;
+
+function setup(language: Language = "en") {
+  const onHover = vi.fn();
+  const onPick = vi.fn();
+  render(
+    <LanguageProvider initial={language}>
+      <CamelotWheel
+        counts={
+          new Map([
+            ["8A", tracks.filter((t) => t.key === "8A").length],
+            ["9A", tracks.filter((t) => t.key === "9A").length],
+          ])
+        }
+        deckKey="8A"
+        previewKey={null}
+        audible={false}
+        trackFor={(key) => trackForKey(tracks, key, deck)}
+        onHover={onHover}
+        onLeave={vi.fn()}
+        onPick={onPick}
+      />
+    </LanguageProvider>,
   );
+  return { user: userEvent.setup(), onHover, onPick };
 }
 
 describe("CamelotWheel", () => {
   it("has one tab stop and moves around the wheel with the arrow keys", async () => {
-    const user = userEvent.setup();
-    render(<Harness />);
+    const { user } = setup();
     const keys = screen.getAllByRole("button");
     expect(keys).toHaveLength(24);
     expect(keys.filter((key) => key.getAttribute("tabindex") === "0")).toHaveLength(1);
 
     await user.tab();
-    expect(document.activeElement).toHaveAccessibleName(/^8A, A minor, 3 tracks/);
+    expect(document.activeElement).toHaveAccessibleName(/^8A, A minor, \d tracks?\. Hover/);
     await user.keyboard("{ArrowRight}");
-    expect(document.activeElement).toHaveAccessibleName(/^9A, E minor, 1 track$/);
+    expect(document.activeElement).toHaveAccessibleName(/^9A, E minor/);
     await user.keyboard("{ArrowUp}");
-    expect(document.activeElement).toHaveAccessibleName(/^9B, G major/);
-    await user.keyboard("{ArrowRight}{ArrowRight}{ArrowRight}{ArrowRight}");
-    expect(document.activeElement).toHaveAccessibleName(/^1B, B major/);
+    expect(document.activeElement).toHaveAccessibleName("9B, G major, 0 tracks");
+    expect(document.activeElement).toHaveAttribute("aria-disabled", "true");
   });
 
-  it("picks a key with Enter, marks its neighbours and clears with Escape", async () => {
-    const user = userEvent.setup();
-    render(<Harness />);
+  it("previews a key's track on focus and puts it on the deck with Enter", async () => {
+    const { user, onHover, onPick } = setup();
     await user.tab();
+    await user.keyboard("{ArrowRight}");
+    const nineA = trackForKey(tracks, "9A", deck)!;
+    expect(onHover).toHaveBeenLastCalledWith(nineA);
     await user.keyboard("{Enter}");
-    expect(screen.getByRole("button", { name: /^8A,/ })).toHaveAttribute("aria-pressed", "true");
-    expect(screen.getByRole("button", { name: /^9A,.*mixes with 8A/ })).toBeInTheDocument();
-    expect(screen.getByText("4 tracks mix")).toBeInTheDocument();
+    expect(onPick).toHaveBeenCalledWith(nineA);
+  });
 
-    await user.keyboard("{Escape}");
-    expect(screen.getByRole("button", { name: /^8A,/ })).toHaveAttribute("aria-pressed", "false");
+  it("names the keys in Portuguese", () => {
+    setup("pt");
+    expect(screen.getByRole("button", { name: /^8A, Lá menor, \d faixas?/ })).toBeInTheDocument();
+    expect(screen.getByRole("group", { name: /^Roda Camelot/ })).toBeInTheDocument();
   });
 });
