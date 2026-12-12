@@ -1299,7 +1299,7 @@ summary:focus-visible,
 .source {
   flex: 1 1 380px;
   display: grid;
-  grid-template-columns: 1fr auto auto;
+  grid-template-columns: 1fr auto;
   gap: 6px 10px;
 }
 

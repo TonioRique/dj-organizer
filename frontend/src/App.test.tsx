@@ -249,12 +249,16 @@ describe("library", () => {
     expect(screen.queryByRole("note")).not.toBeInTheDocument();
   });
 
-  it("fills the folder from the system's folder picker", async () => {
+  it("reads the folder picked in the system's folder picker straight away", async () => {
     const browse = vi.fn(async () => "E:\\Sets\\House");
-    const user = await open({ browse });
+    const api = createDemoApi(0);
+    const scan = vi.fn(api.scan);
+    const user = await open({ ...api, browse, scan });
     await user.click(button("Browse…"));
     expect(browse).toHaveBeenCalledWith(expect.any(String), "Choose the music folder");
-    expect(screen.getByLabelText("Music folder")).toHaveValue("E:\\Sets\\House");
+    // The chosen folder is read at once: there is no separate Scan button.
+    await waitFor(() => expect(scan).toHaveBeenCalledWith("E:\\Sets\\House"));
+    expect(screen.queryByRole("button", { name: "Scan" })).not.toBeInTheDocument();
   });
 
   it("has no Browse button in the demo, which cannot open a picker", async () => {

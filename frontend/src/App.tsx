@@ -66,17 +66,25 @@ export function App({ api, footer }: Props) {
   useEffect(() => player.decks[0].load(deck), [player, deck]);
   useEffect(() => player.dispose, [player]);
 
-  /** Picks the folder in the system dialog; the user still presses Scan to read it. */
+  function scan(path: string) {
+    void run(() => api.scan(path)).then(() => setTypedFolder(null));
+  }
+
+  /** Picks the folder in the system dialog and reads it straight away. */
   async function browse() {
     if (!api.browse) return;
     setBrowsing(true);
+    let chosen: string | null = null;
     try {
-      const chosen = await api.browse(folder, t.library.browseTitle);
-      if (chosen) setTypedFolder(chosen);
+      chosen = await api.browse(folder, t.library.browseTitle);
     } catch (error) {
       fail(error);
     } finally {
       setBrowsing(false);
+    }
+    if (chosen) {
+      setTypedFolder(chosen);
+      scan(chosen);
     }
   }
 
@@ -160,7 +168,7 @@ export function App({ api, footer }: Props) {
             className="source"
             onSubmit={(event) => {
               event.preventDefault();
-              void run(() => api.scan(folder)).then(() => setTypedFolder(null));
+              if (folder.trim() !== "") scan(folder);
             }}
           >
             <label className="field-label" htmlFor="folder">
@@ -185,13 +193,16 @@ export function App({ api, footer }: Props) {
                 {t.library.browse}
               </button>
             )}
-            <button
-              type="submit"
-              className="button button-outline"
-              disabled={busy || folder.trim() === ""}
-            >
-              {t.library.scan}
-            </button>
+            {/* With Browse, the chosen folder is read at once, and Enter reads a typed one. */}
+            {!api.browse && (
+              <button
+                type="submit"
+                className="button button-outline"
+                disabled={busy || folder.trim() === ""}
+              >
+                {t.library.scan}
+              </button>
+            )}
           </form>
           <nav className="actions" aria-label={t.library.actions}>
             {loose > 0 && (
