@@ -13,7 +13,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
-from . import analysis, export, library, organize
+from . import analysis, export, library, organize, picker
 from .errors import ConflictError, UserError, problem
 from .genres import ALIASES
 from .jobs import JobRunner
@@ -58,6 +58,7 @@ class Api:
             "/api/export/plan": self.export_plan,
             "/api/export": self.export,
             "/api/job/cancel": self.cancel,
+            "/api/browse": self.browse,
         }
 
     def library(self) -> dict:
@@ -66,6 +67,11 @@ class Api:
             "genres": sorted(set(ALIASES.values())),
             "undoable": organize.undoable_moves(self.db),
         }
+
+    def browse(self, body: dict) -> dict:
+        """Waits while the user picks a folder in the system dialog."""
+        initial = str(body.get("initial") or "")
+        return {"folder": picker.pick_folder(initial, str(body.get("title") or ""))}
 
     def scan(self, body: dict) -> dict:
         folder = str(body["folder"])

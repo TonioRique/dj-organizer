@@ -1,5 +1,7 @@
 import http.client
 import json
+import os
+import subprocess
 import threading
 
 import pytest
@@ -223,3 +225,25 @@ def test_the_interface_cannot_analyze_a_track_twice(client, monkeypatch):
     )
     client.run("/api/analyze", {"all": True})
     assert calls == [False]
+
+
+def test_browse_returns_the_folder_picked_in_the_system_dialog(client, monkeypatch, tmp_path):
+    from dj_organizer import picker
+
+    seen = []
+
+    def fake_run(command, **_kwargs):
+        seen.append(command[-2:])
+        return subprocess.CompletedProcess(command, 0, stdout=b"C:/Music/House", stderr=b"")
+
+    monkeypatch.setattr(picker.subprocess, "run", fake_run)
+    status, body = client.post("/api/browse", {"initial": str(tmp_path), "title": "Pasta"})
+    assert (status, body) == (200, {"folder": os.path.normpath("C:/Music/House")})
+    assert seen == [[str(tmp_path), "Pasta"]]
+
+    monkeypatch.setattr(
+        picker.subprocess,
+        "run",
+        lambda command, **_: subprocess.CompletedProcess(command, 0, stdout=b"", stderr=b""),
+    )
+    assert client.post("/api/browse", {"initial": "Z:/nowhere"}) == (200, {"folder": None})
