@@ -2,7 +2,14 @@ import { describe, expect, it } from "vitest";
 import { sampleTracks } from "../demo/sample-library";
 import { MESSAGES } from "../i18n/messages";
 import type { Track } from "./types";
-import { EMPTY_FILTERS, filterTracks, sortTracks, suggestionsFor } from "./library";
+import {
+  EMPTY_FILTERS,
+  filterTracks,
+  seededRandom,
+  setOrder,
+  sortTracks,
+  suggestionsFor,
+} from "./library";
 
 const tracks = sampleTracks();
 
@@ -105,6 +112,75 @@ describe("suggestionsFor", () => {
   it("gives the BPM difference in percent", () => {
     const [only] = suggestionsFor([deck, make("one", "8A", 130.2, 5)], deck);
     expect(only!.bpmDiff).toBeCloseTo(5, 5);
+    expect(only!.near).toBe(false);
+  });
+
+  it("offers the closest almost-matches, best first, only when nothing mixes cleanly", () => {
+    const library = [
+      deck,
+      make("two steps", "10A", 125, 5),
+      make("same key, 8% faster", "8A", 134, 5),
+      make("diagonal", "9B", 124, 5),
+      make("neighbour, 9% slower", "7A", 113, 5),
+      make("three steps", "11A", 124, 5),
+      make("too far in BPM", "8A", 140, 5),
+    ];
+    const result = suggestionsFor(library, deck);
+    expect(result.map((s) => s.track.id)).toEqual([
+      "same key, 8% faster",
+      "neighbour, 9% slower",
+      "diagonal",
+    ]);
+    expect(result.every((s) => s.near)).toBe(true);
+    expect(result.map((s) => s.move)).toEqual(["same", "down", "diagonal"]);
+
+    // One clean match hides all the almost ones.
+    const clean = suggestionsFor([...library, make("clean", "8A", 124, 5)], deck);
+    expect(clean.map((s) => s.track.id)).toEqual(["clean"]);
+  });
+
+  it("has nothing when not even an almost-match exists", () => {
+    expect(suggestionsFor([deck, make("far", "2A", 124, 5)], deck)).toEqual([]);
+  });
+});
+
+describe("setOrder", () => {
+  const make = (id: string, key: string | null, bpm: number | null) =>
+    ({ ...tracks[0]!, id, title: id, key, bpm }) as Track;
+
+  it("puts every track in once, starting from the one asked for, unanalyzed ones last", () => {
+    const steps = setOrder(tracks, tracks[3]!, seededRandom(1));
+    expect(steps).toHaveLength(tracks.length);
+    expect(new Set(steps.map((s) => s.track.id)).size).toBe(tracks.length);
+    expect(steps[0]!.track.id).toBe(tracks[3]!.id);
+    const firstMissing = steps.findIndex((s) => !s.track.key || s.track.bpm === null);
+    if (firstMissing !== -1) {
+      expect(steps.slice(firstMissing).every((s) => !s.track.key || s.track.bpm === null)).toBe(
+        true,
+      );
+    }
+  });
+
+  it("chains tracks that mix, and marks where the chain has to break", () => {
+    const library = [
+      make("a", "8A", 124),
+      make("b", "9A", 125),
+      make("c", "10A", 126),
+      make("island", "3B", 90),
+    ];
+    const steps = setOrder(library, library[0]!, () => 0);
+    expect(steps.map((s) => s.track.id)).toEqual(["a", "b", "c", "island"]);
+    expect(steps.map((s) => s.fits)).toEqual(["clean", "clean", "clean", "break"]);
+  });
+
+  it("is the same for one seed and varies between seeds", () => {
+    const order = (seed: number) =>
+      setOrder(tracks, tracks[0]!, seededRandom(seed))
+        .map((s) => s.track.id)
+        .join();
+    expect(order(7)).toBe(order(7));
+    const others = new Set([1, 2, 3, 4, 5, 6].map(order));
+    expect(others.size).toBeGreaterThan(1);
   });
 });
 

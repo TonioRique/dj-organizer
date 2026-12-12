@@ -64,6 +64,7 @@ export function Deck({ api, player, index, track, coverRef, jogRef, hidden, entr
   return (
     <section
       className="deck"
+      data-deck={n}
       aria-label={t.deck.named(n)}
       data-hidden={hidden || undefined}
       data-entrance={entrance ?? undefined}

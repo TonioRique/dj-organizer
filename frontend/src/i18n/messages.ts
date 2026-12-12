@@ -1,4 +1,5 @@
-import type { Language, Move } from "../lib/camelot";
+import type { Language } from "../lib/camelot";
+import type { Fit } from "../lib/library";
 import type { JobKind, Role } from "../lib/types";
 
 type Count = (count: number) => string;
@@ -74,8 +75,6 @@ const en = {
 
   suggest: {
     title: "Mixes with this one",
-    none: "No track in the library is in a key next to this one.",
-    noKey: "This track has no key yet. Analyze the audio to find what mixes with it.",
     muted: "Turn on the sound to listen",
     /** Says which deck the suggestions follow: the one loaded last. */
     following: (n: number) => `Deck ${n}`,
@@ -88,7 +87,12 @@ const en = {
       down: "neighbour −1",
       brighter: "relative key",
       darker: "relative key",
-    } satisfies Record<Move, string>,
+      twoUp: "neighbour +2",
+      twoDown: "neighbour −2",
+      diagonal: "diagonal",
+    } satisfies Record<Fit, string>,
+    near: "almost",
+    nearLabel: "Almost mixes: the key or the BPM is a little further off",
     energy: (energy: number) => `Energy ${energy}`,
     loadTo: (title: string, key: string, bpm: string, n: number) =>
       `${title}, ${key}, ${bpm} BPM. Click to load it on deck ${n}, or drag it to either deck`,
@@ -155,8 +159,19 @@ const en = {
     clear: "Clear filters",
   },
 
+  set: {
+    order: "Set order",
+    again: "Another set",
+    columns: "Back to the columns",
+    near: "Almost mixes with the track before",
+    break: "Does not mix with the track before",
+  },
+
   table: {
     label: "Tracks",
+    playOn: (title: string, n: number) => `Play ${title} on deck ${n}`,
+    pauseOn: (title: string, n: number) => `Pause ${title} on deck ${n}`,
+    playColumn: "Play on a deck",
     track: "Track",
     key: "Key",
     bpm: "BPM",
@@ -348,8 +363,6 @@ const pt: Messages = {
 
   suggest: {
     title: "Combina com esta",
-    none: "Nenhuma faixa da biblioteca está num tom vizinho a este.",
-    noKey: "Esta faixa ainda não tem tom. Analise o áudio para ver o que combina com ela.",
     muted: "Ligue o som para ouvir",
     following: (n) => `Deck ${n}`,
     followingLabel: (n) => `Seguindo o deck ${n}, o último carregado`,
@@ -361,7 +374,12 @@ const pt: Messages = {
       down: "vizinho −1",
       brighter: "tom relativo",
       darker: "tom relativo",
+      twoUp: "vizinho +2",
+      twoDown: "vizinho −2",
+      diagonal: "diagonal",
     },
+    near: "quase",
+    nearLabel: "Quase combina: o tom ou o BPM está um pouco mais longe",
     energy: (energy) => `Energia ${energy}`,
     loadTo: (title, key, bpm, n) =>
       `${title}, ${key}, ${bpm} BPM. Clique para levar ao deck ${n}, ou arraste para qualquer deck`,
@@ -428,8 +446,19 @@ const pt: Messages = {
     clear: "Limpar filtros",
   },
 
+  set: {
+    order: "Sequência de set",
+    again: "Outra sequência",
+    columns: "Voltar às colunas",
+    near: "Quase combina com a faixa anterior",
+    break: "Não combina com a faixa anterior",
+  },
+
   table: {
     label: "Faixas",
+    playOn: (title, n) => `Tocar ${title} no deck ${n}`,
+    pauseOn: (title, n) => `Pausar ${title} no deck ${n}`,
+    playColumn: "Tocar num deck",
     track: "Faixa",
     key: "Tom",
     bpm: "BPM",

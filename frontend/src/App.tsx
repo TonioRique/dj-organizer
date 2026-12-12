@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
-import { Player, usePlayer } from "./audio/player";
+import { Player, usePlayer, type DeckIndex } from "./audio/player";
 import { ExportDialog } from "./components/ExportDialog";
 import { Filters } from "./components/Filters";
 import { LibraryTable } from "./components/LibraryTable";
@@ -15,6 +15,8 @@ import {
   filterTracks,
   genresOf,
   needsAnalysis,
+  seededRandom,
+  setOrder,
   sortTracks,
   type Filters as FilterState,
   type Sort,
@@ -37,12 +39,31 @@ export function App({ api, footer }: Props) {
   const [filters, setFilters] = useState<FilterState>(EMPTY_FILTERS);
   const [sort, setSort] = useState<Sort>(FIRST_SORT);
   const [deckId, setDeckId] = useState<string | null>(null);
+  // A set order: the seed keeps it the same until "Another set", even when filters change.
+  const [setPlan, setSetPlan] = useState<{ seed: number; startId: string | null } | null>(null);
   const [dialog, setDialog] = useState<"organize" | "export" | null>(null);
 
   const { tracks, root } = library;
   const folder = typedFolder ?? root;
   const filtered = useMemo(() => filterTracks(tracks, filters), [tracks, filters]);
-  const rows = useMemo(() => sortTracks(filtered, sort), [filtered, sort]);
+  const steps = useMemo(
+    () =>
+      setPlan &&
+      setOrder(
+        filtered,
+        filtered.find((track) => track.id === setPlan.startId) ?? null,
+        seededRandom(setPlan.seed),
+      ),
+    [filtered, setPlan],
+  );
+  const rows = useMemo(
+    () => (steps ? steps.map((step) => step.track) : sortTracks(filtered, sort)),
+    [steps, filtered, sort],
+  );
+  const fits = useMemo(
+    () => (steps ? new Map(steps.slice(1).map((step) => [step.track.id, step.fits])) : null),
+    [steps],
+  );
   const genres = useMemo(() => genresOf(tracks), [tracks]);
   const knownGenres = useMemo(
     () => [...new Set([...genres, ...library.genres])].sort((a, b) => a.localeCompare(b)),
@@ -86,6 +107,29 @@ export function App({ api, footer }: Props) {
       setTypedFolder(chosen);
       scan(chosen);
     }
+  }
+
+  /** A new set order, starting from the track the suggestions follow. */
+  function newSet() {
+    const { reference, decks } = player.getState();
+    setSetPlan({
+      seed: Math.floor(Math.random() * 2 ** 32),
+      startId: decks[reference].trackId ?? deck?.id ?? null,
+    });
+  }
+
+  /** The small play buttons in the library: load the track on that deck and play it. */
+  function playOn(track: Track, index: DeckIndex) {
+    const deckPlayer = player.decks[index];
+    if (player.getState().decks[index].trackId !== track.id) {
+      if (index === 0) load(track);
+      else {
+        player.stopPreview();
+        deckPlayer.load(track, true);
+      }
+      if (player.getState().decks[index].playing) return;
+    }
+    deckPlayer.togglePlay();
   }
 
   function load(track: Track) {
@@ -327,6 +371,33 @@ export function App({ api, footer }: Props) {
           total={tracks.length}
           onChange={setFilters}
         />
+        {tracks.length > 1 && (
+          <div className="set-order">
+            <button
+              type="button"
+              className="button button-outline"
+              aria-pressed={setPlan !== null}
+              onClick={newSet}
+            >
+              <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
+                <path
+                  d="M2 4h3.5l5 8H14M2 12h3.5l1.6-2.6M10.5 4H14m0 0-2-2m2 2-2 2m2 6-2-2m2 2-2 2"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.5"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+              </svg>
+              {setPlan ? t.set.again : t.set.order}
+            </button>
+            {setPlan && (
+              <button type="button" className="link-button" onClick={() => setSetPlan(null)}>
+                {t.set.columns}
+              </button>
+            )}
+          </div>
+        )}
         {tracks.length === 0 ? (
           <div className="empty">
             <p>{root ? t.library.emptyFolder : t.library.empty}</p>
@@ -336,9 +407,15 @@ export function App({ api, footer }: Props) {
             api={api}
             tracks={rows}
             genres={knownGenres}
-            sort={sort}
+            sort={setPlan ? null : sort}
             deck={deck}
-            onSort={setSort}
+            player={player}
+            fits={fits}
+            onPlay={playOn}
+            onSort={(next) => {
+              setSetPlan(null);
+              setSort(next);
+            }}
             onLoad={load}
             onEdit={updateTrack}
             onClearFilters={() => setFilters(EMPTY_FILTERS)}

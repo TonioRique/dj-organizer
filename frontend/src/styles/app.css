@@ -1943,3 +1943,116 @@ progress::-moz-progress-bar {
     transition: none;
   }
 }
+
+/* ---- Two decks told apart, "almost" matches, the deck alone ---- */
+
+/* Deck 2's cover frame, and the record flying there, are lavender; deck 1's stay tomato. */
+.deck[data-deck="2"] .cover,
+.flight-cover .cover {
+  background: var(--lavender-700);
+}
+
+.near-badge {
+  flex: none;
+  padding: 2px 7px;
+  border-radius: 999px;
+  border: 1px dashed var(--lavender-400);
+  color: var(--lavender-700);
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: lowercase;
+}
+
+/* Nothing mixes, not even nearly: deck 1 alone, in the middle. */
+.stage[data-layout="solo"] .stage-decks {
+  justify-content: center;
+}
+
+.stage[data-layout="solo"] .stage-mixer,
+.stage[data-layout="solo"] .stage-side {
+  display: none;
+}
+
+/* Deck 2's place, empty while a track is dragged towards it. */
+.stage-side:empty {
+  align-self: stretch;
+  min-height: 280px;
+}
+
+/* ---- Library: play on a deck, and the set order ---- */
+
+.tracks .col-play {
+  width: 18px;
+  padding-right: 0;
+  padding-left: 10px;
+}
+
+.row-play {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.row-play-button {
+  display: grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: var(--tomato);
+  color: var(--white);
+  cursor: pointer;
+  opacity: 0.55;
+  transition:
+    opacity 0.15s,
+    transform 0.1s;
+}
+
+.row-play-button[data-deck="2"] {
+  background: var(--lavender-700);
+}
+
+.row-play-button svg {
+  fill: currentColor;
+}
+
+.tracks tr:hover .row-play-button,
+.row-play-button:focus-visible,
+.row-play-button[data-on] {
+  opacity: 1;
+}
+
+.row-play-button:active {
+  transform: scale(0.9);
+}
+
+.track[draggable="true"] {
+  cursor: grab;
+}
+
+.set-order {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin: 4px 0 12px;
+}
+
+.set-order .button svg {
+  margin-right: 6px;
+}
+
+.set-mark {
+  margin-right: 6px;
+  font-weight: 800;
+  color: var(--lavender-700);
+}
+
+.set-mark[data-fits="break"] {
+  color: var(--tomato);
+}
+
+.tracks tr[data-fits="break"] td {
+  border-top: 2px solid var(--tomato-50);
+}

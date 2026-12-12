@@ -180,9 +180,9 @@ describe("deck", () => {
       effectAllowed: "",
       dropEffect: "",
     };
-    const zone = screen.getByRole("region", { name: "Deck 1" }).closest("[data-deck]")!;
+    const zone = screen.getByRole("region", { name: "Deck 1" }).closest("[data-zone]")!;
     fireEvent.dragStart(card, { dataTransfer });
-    expect(zone).toHaveAttribute("data-drop");
+    await waitFor(() => expect(zone).toHaveAttribute("data-drop"));
     fireEvent.dragOver(zone, { dataTransfer });
     fireEvent.drop(zone, { dataTransfer });
 
@@ -192,12 +192,77 @@ describe("deck", () => {
     expect(zone).not.toHaveAttribute("data-drop");
   });
 
+  it("stands alone in the middle when nothing mixes, not even nearly", async () => {
+    const api = createDemoApi(0);
+    const library = vi.fn(async () => {
+      const data = await api.library();
+      const [one, two] = data.tracks.filter((track) => track.key && track.bpm !== null);
+      return {
+        ...data,
+        tracks: [
+          { ...one!, key: "8A" as const, bpm: 124 },
+          { ...two!, key: "2B" as const, bpm: 90 },
+        ],
+      };
+    });
+    await open({ ...api, library });
+    expect(screen.queryByRole("complementary", { name: "Mixes with this one" })).toBeNull();
+    expect(document.querySelector(".stage")).toHaveAttribute("data-layout", "solo");
+  });
+
+  it("plays a library track on either deck with its small buttons, and pauses it", async () => {
+    const user = await open();
+    await user.click(button("Play Low Orbit on deck 2"));
+    expect(deck(2).getByRole("heading", { level: 2 })).toHaveTextContent("Low Orbit");
+    const pause = button("Pause Low Orbit on deck 2");
+    expect(pause).toHaveAttribute("aria-pressed", "true");
+    await user.click(pause);
+    expect(button("Play Low Orbit on deck 2")).toHaveAttribute("aria-pressed", "false");
+
+    await user.click(button("Play Overpass on deck 1"));
+    expect(deck().getByRole("heading", { level: 2 })).toHaveTextContent("Overpass");
+    expect(button("Pause Overpass on deck 1")).toBeInTheDocument();
+  });
+
+  it("drags a library track to deck 2", async () => {
+    await open();
+    const data: Record<string, string> = {};
+    const dataTransfer = {
+      setData: (type: string, value: string) => (data[type] = value),
+      getData: (type: string) => data[type] ?? "",
+      get types() {
+        return Object.keys(data);
+      },
+      effectAllowed: "",
+      dropEffect: "",
+    };
+    fireEvent.dragStart(button("Load Low Orbit on the deck"), { dataTransfer });
+    const zone = document.querySelector('[data-zone="2"]')!;
+    fireEvent.dragOver(zone, { dataTransfer });
+    fireEvent.drop(zone, { dataTransfer });
+    expect(deck(2).getByRole("heading", { level: 2 })).toHaveTextContent("Low Orbit");
+  });
+
   it("shows the genre in its own colour", async () => {
     const user = await open();
     await user.click(button("Load Low Orbit on the deck"));
     const badge = deck().getByText(/^House$/i);
     expect(badge).toHaveClass("genre-badge");
     expect(badge).toHaveStyle({ background: "#fff0b3" });
+  });
+
+  it("orders the library as a set that starts from the deck, and goes back to columns", async () => {
+    const user = await open();
+    await user.click(button("Load Low Orbit on the deck"));
+    await user.click(button("Set order"));
+    expect(button("Another set")).toHaveAttribute("aria-pressed", "true");
+    expect(within(rows()[0]!).getByText("Low Orbit")).toBeInTheDocument();
+    expect(rows()).toHaveLength(32);
+    await user.click(button("Another set"));
+    expect(within(rows()[0]!).getByText("Low Orbit")).toBeInTheDocument();
+
+    await user.click(button("Back to the columns"));
+    expect(button("Set order")).toHaveAttribute("aria-pressed", "false");
   });
 
   it("filters to what mixes with the deck", async () => {

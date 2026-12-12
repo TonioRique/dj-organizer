@@ -1,8 +1,9 @@
-import { Fragment, useState, type CSSProperties } from "react";
+import { Fragment, useState, type CSSProperties, type DragEvent } from "react";
+import { usePlayer, type DeckIndex, type Player } from "../audio/player";
 import { useI18n } from "../i18n/I18n";
 import { genreLabel } from "../i18n/text";
 import { isCompatible, musicalName, parseKey } from "../lib/camelot";
-import { folderOf, type Sort, type SortKey } from "../lib/library";
+import { folderOf, TRACK_DRAG, type SetStep, type Sort, type SortKey } from "../lib/library";
 import type { Api, Track, TrackChanges } from "../lib/types";
 import { Cover } from "./Cover";
 import { TrackEditor } from "./TrackEditor";
@@ -12,8 +13,13 @@ type Props = {
   tracks: Track[];
   /** Offered when correcting a genre. */
   genres: string[];
-  sort: Sort;
+  /** Null while the rows follow a set order instead of a column. */
+  sort: Sort | null;
   deck: Track | null;
+  player: Player;
+  /** In a set order: how each track follows the one above it. */
+  fits: Map<string, SetStep["fits"]> | null;
+  onPlay: (track: Track, deck: DeckIndex) => void;
   onSort: (sort: Sort) => void;
   onLoad: (track: Track) => void;
   onEdit: (id: string, changes: TrackChanges) => void;
@@ -30,15 +36,30 @@ function Disagrees({ text }: { text: string }) {
 }
 
 export function LibraryTable(props: Props) {
-  const { api, tracks, genres, sort, deck, onSort, onLoad, onEdit, onClearFilters } = props;
+  const { api, tracks, genres, sort, deck, player, fits, onPlay, onSort, onLoad, onEdit } = props;
   const { t, language } = useI18n();
+  const deckIds = usePlayer(player, (s) => `${s.decks[0].trackId} ${s.decks[1].trackId}`);
+  const playing = usePlayer(player, (s) => `${s.decks[0].playing} ${s.decks[1].playing}`);
+  const [id1, id2] = deckIds.split(" ");
+  const [on1, on2] = playing.split(" ").map((value) => value === "true");
   const [editing, setEditing] = useState<string | null>(null);
+
+  // Any row can be dragged to a deck, like a suggestion.
+  function dragTrack(event: DragEvent<HTMLButtonElement>, track: Track) {
+    player.stopPreview();
+    event.dataTransfer.setData(TRACK_DRAG, track.id);
+    event.dataTransfer.effectAllowed = "copy";
+    const cover = event.currentTarget.querySelector(".cover");
+    if (cover && typeof event.dataTransfer.setDragImage === "function") {
+      event.dataTransfer.setDragImage(cover, 22, 22);
+    }
+  }
 
   if (tracks.length === 0) {
     return (
       <div className="empty">
         <p>{t.library.noMatch}</p>
-        <button type="button" className="button button-outline" onClick={onClearFilters}>
+        <button type="button" className="button button-outline" onClick={props.onClearFilters}>
           {t.filters.clear}
         </button>
       </div>
@@ -58,15 +79,18 @@ export function LibraryTable(props: Props) {
       <table className="tracks">
         <thead>
           <tr>
+            <th scope="col" className="col-play">
+              <span className="visually-hidden">{t.table.playColumn}</span>
+            </th>
             {columns.map((column) => {
-              const sorted = sort.key === column.key;
+              const sorted = sort?.key === column.key;
               return (
                 <th
                   key={column.key}
                   scope="col"
                   className={column.className}
                   aria-sort={
-                    sorted ? (sort.direction === "asc" ? "ascending" : "descending") : undefined
+                    sorted ? (sort?.direction === "asc" ? "ascending" : "descending") : undefined
                   }
                 >
                   <button
@@ -75,13 +99,13 @@ export function LibraryTable(props: Props) {
                     onClick={() =>
                       onSort({
                         key: column.key,
-                        direction: sorted && sort.direction === "asc" ? "desc" : "asc",
+                        direction: sorted && sort?.direction === "asc" ? "desc" : "asc",
                       })
                     }
                   >
                     {column.label}
                     <span className="sort-arrow" aria-hidden="true">
-                      {sorted ? (sort.direction === "asc" ? "▲" : "▼") : ""}
+                      {sorted ? (sort?.direction === "asc" ? "▲" : "▼") : ""}
                     </span>
                   </button>
                 </th>
@@ -100,7 +124,38 @@ export function LibraryTable(props: Props) {
               !loaded && deck?.key && track.key ? isCompatible(deck.key, track.key) : false;
             return (
               <Fragment key={track.id}>
-                <tr data-loaded={loaded || undefined}>
+                <tr data-loaded={loaded || undefined} data-fits={fits?.get(track.id)}>
+                  <td className="col-play">
+                    <span className="row-play">
+                      {([0, 1] as const).map((index) => {
+                        const here = (index === 0 ? id1 : id2) === track.id;
+                        const pause = here && (index === 0 ? on1 : on2);
+                        return (
+                          <button
+                            key={index}
+                            type="button"
+                            className="row-play-button"
+                            data-deck={index + 1}
+                            data-on={here || undefined}
+                            aria-label={(pause ? t.table.pauseOn : t.table.playOn)(
+                              track.title,
+                              index + 1,
+                            )}
+                            aria-pressed={pause}
+                            onClick={() => onPlay(track, index)}
+                          >
+                            <svg width="8" height="8" viewBox="0 0 8 8" aria-hidden="true">
+                              {pause ? (
+                                <path d="M1.5 1h1.8v6H1.5zM4.7 1h1.8v6H4.7z" />
+                              ) : (
+                                <path d="M1.5 0.8 7 4 1.5 7.2z" />
+                              )}
+                            </svg>
+                          </button>
+                        );
+                      })}
+                    </span>
+                  </td>
                   <td className="col-track">
                     <button
                       type="button"
@@ -108,10 +163,24 @@ export function LibraryTable(props: Props) {
                       aria-label={t.table.load(track.title)}
                       aria-current={loaded || undefined}
                       onClick={() => onLoad(track)}
+                      draggable
+                      onDragStart={(event) => dragTrack(event, track)}
                     >
                       <Cover api={api} track={track} />
                       <span className="track-text">
-                        <span className="track-title">{track.title}</span>
+                        <span className="track-title">
+                          {fits?.get(track.id) === "near" && (
+                            <span className="set-mark" data-fits="near" title={t.set.near}>
+                              ~<span className="visually-hidden">{t.set.near}</span>
+                            </span>
+                          )}
+                          {fits?.get(track.id) === "break" && (
+                            <span className="set-mark" data-fits="break" title={t.set.break}>
+                              //<span className="visually-hidden">{t.set.break}</span>
+                            </span>
+                          )}
+                          {track.title}
+                        </span>
                         <span className="track-artist">{track.artist}</span>
                       </span>
                     </button>
@@ -197,7 +266,7 @@ export function LibraryTable(props: Props) {
                 </tr>
                 {open && (
                   <tr className="editor-row">
-                    <td colSpan={columns.length + 1}>
+                    <td colSpan={columns.length + 2}>
                       <TrackEditor
                         track={track}
                         genres={genres}

@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useRef, useState, type DragEvent } from "react";
 import { usePlayer, type DeckIndex, type Player } from "../audio/player";
 import { useI18n } from "../i18n/I18n";
-import { suggestionsFor } from "../lib/library";
+import { suggestionsFor, TRACK_DRAG } from "../lib/library";
 import type { Api, Track } from "../lib/types";
 import { Cover } from "./Cover";
 import { Deck } from "./Deck";
-import { Suggestions, TRACK_DRAG, type CardRects } from "./Suggestions";
+import { Suggestions, type CardRects } from "./Suggestions";
 
 type Props = {
   api: Api;
@@ -71,6 +71,26 @@ export function Stage({ api, player, tracks, deck, onLoadDeck1 }: Props) {
   useEffect(() => {
     const pending = timers.current;
     return () => pending.forEach(clearTimeout);
+  }, []);
+
+  // Cards from the suggestions and rows from the library both carry a track: while one is
+  // dragged anywhere on the page, the decks show they take it.
+  useEffect(() => {
+    const start = (event: globalThis.DragEvent) => {
+      if (event.dataTransfer?.types.includes(TRACK_DRAG)) setDragging(true);
+    };
+    const end = () => {
+      setDragging(false);
+      setOver(null);
+    };
+    window.addEventListener("dragstart", start);
+    window.addEventListener("dragend", end);
+    window.addEventListener("drop", end);
+    return () => {
+      window.removeEventListener("dragstart", start);
+      window.removeEventListener("dragend", end);
+      window.removeEventListener("drop", end);
+    };
   }, []);
 
   function later(action: () => void, ms: number) {
@@ -200,7 +220,7 @@ export function Stage({ api, player, tracks, deck, onLoadDeck1 }: Props) {
 
   // Each deck takes a dragged card; deck 2's place takes it before deck 2 opens, too.
   const zoneOf = (event: DragEvent<HTMLElement>): DeckIndex =>
-    event.currentTarget.dataset.deck === "2" ? 1 : 0;
+    event.currentTarget.dataset.zone === "2" ? 1 : 0;
 
   function dragOver(event: DragEvent<HTMLElement>) {
     if (!event.dataTransfer.types.includes(TRACK_DRAG)) return;
@@ -226,17 +246,18 @@ export function Stage({ api, player, tracks, deck, onLoadDeck1 }: Props) {
   }
 
   const deckIds: [string | null, string | null] = [deck1Id, deck2Id];
-  const draggingCard = (on: boolean) => {
-    setDragging(on);
-    if (!on) setOver(null);
-  };
 
   return (
-    <div className="stage" data-layout={opened ? "two" : "one"}>
+    <div
+      className="stage"
+      // Alone when nothing mixes, not even nearly: the deck stands in the middle. Deck 2's
+      // place shows up again while a track is dragged, to drop it there.
+      data-layout={opened ? "two" : suggestions.length > 0 || dragging ? "one" : "solo"}
+    >
       <div className="stage-decks">
         <div
           className="stage-deck"
-          data-deck="1"
+          data-zone="1"
           data-drop={dragging || undefined}
           data-over={over === 0 || undefined}
           onDragOver={dragOver}
@@ -281,7 +302,7 @@ export function Stage({ api, player, tracks, deck, onLoadDeck1 }: Props) {
 
         <div
           className="stage-side"
-          data-deck="2"
+          data-zone="2"
           data-drop={dragging || undefined}
           data-over={over === 1 || undefined}
           onDragOver={dragOver}
@@ -310,7 +331,6 @@ export function Stage({ api, player, tracks, deck, onLoadDeck1 }: Props) {
               deckIds={deckIds}
               compact={false}
               onPick={pick}
-              onDragging={draggingCard}
             />
           )}
         </div>
@@ -326,7 +346,6 @@ export function Stage({ api, player, tracks, deck, onLoadDeck1 }: Props) {
           deckIds={deckIds}
           compact={true}
           onPick={pick}
-          onDragging={draggingCard}
         />
       )}
 
