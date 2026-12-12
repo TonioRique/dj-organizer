@@ -7,11 +7,11 @@ const GENRE_COLORS: Record<string, { background: string; color: string }> = {
   "deep house": { background: "#e4dcff", color: "#4a2fa0" },
   "tech house": { background: "#fdece6", color: "#a52a0c" },
   "afro house": { background: "#ffe8cc", color: "#7a4300" },
-  techno: { background: "#191b29", color: "#fff0b3" },
-  "melodic techno": { background: "#2b2d40", color: "#d3c6fb" },
+  techno: { background: "#dff3ea", color: "#1f6b47" },
+  "melodic techno": { background: "#dceefb", color: "#1d5a85" },
   pop: { background: "#ffe1ec", color: "#9c1f55" },
-  rock: { background: "#4a4e66", color: "#ffe68a" },
-  funk: { background: "#c8350f", color: "#fff6d6" },
+  rock: { background: "#e8e9f0", color: "#3a3e55" },
+  funk: { background: "#ffe3d6", color: "#8f2a0a" },
 };
 
 const OTHER = { background: "#efeaf9", color: "#4a2fa0" };
