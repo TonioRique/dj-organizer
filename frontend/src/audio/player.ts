@@ -4,6 +4,7 @@ import {
   type PointerEvent as ReactPointerEvent,
 } from "react";
 import type { Api, Track } from "../lib/types";
+import { beatAt, findGrid, type Grid } from "./grid";
 import { renderLoop } from "./synth";
 
 /** Seconds of audio in one turn of the record, at 33⅓ rpm. */
@@ -12,6 +13,8 @@ const NOMINAL = (2 * Math.PI) / TURN;
 const PREVIEW_MS = 7000;
 /** The mouse has to rest on a track this long before its preview starts. */
 const HOVER_MS = 200;
+/** How far a nudge of the paused record moves it: 20 ms of audio, in turns. */
+const NUDGE_TURN = (0.02 / 1.8) * 2 * Math.PI;
 /** A hidden tab gets no animation frames, so the record turns on a timer there. */
 const HIDDEN_TICK_MS = 100;
 
@@ -79,6 +82,8 @@ export type DeckState = {
   /** How much faster (or, below 0, slower) than the record's own tempo: 0.02 is +2%. */
   pitch: number;
   range: TempoRange;
+  /** Where the beats fall, once the track is decoded and its beat found. */
+  grid: Grid | null;
 };
 
 export type PlayerState = {
@@ -198,6 +203,7 @@ const EMPTY_DECK: DeckState = {
   fader: 0.8,
   pitch: 0,
   range: 0.06,
+  grid: null,
 };
 
 /** What a deck needs from the mixer around it. */
@@ -276,6 +282,7 @@ export class DeckPlayer {
       grabbed: false,
       position: 0,
       length: track?.duration ?? 0,
+      grid: null,
     });
     if (track) this.mixer.loaded(this.index);
     if (this.mixer.hasContext()) void this.prepare();
@@ -302,6 +309,8 @@ export class DeckPlayer {
         if (this.track?.id !== track.id) return;
         this.loaded = loaded;
         this.set({ status: "ready", length: loaded.buffer.duration });
+        // After the sound is ready, so finding the beat never holds the deck back.
+        setTimeout(() => this.findBeat(loaded, track), 0);
       },
       () => {
         if (this.track?.id !== track.id) return;
@@ -329,6 +338,43 @@ export class DeckPlayer {
     const buffer = await ctx.decodeAudioData(await response.arrayBuffer());
     return { id: track.id, buffer, loop: false };
   }
+
+  private findBeat(loaded: Loaded, track: Track) {
+    if (this.loaded !== loaded || !track.bpm) return;
+    const { buffer } = loaded;
+    const channels = Array.from({ length: Math.min(2, buffer.numberOfChannels) }, (_, i) =>
+      buffer.getChannelData(i),
+    );
+    this.set({ grid: findGrid(channels, buffer.sampleRate, track.bpm) });
+  }
+
+  /** Seconds into the track, from the record itself: finer than the state's position. */
+  private seconds(): number {
+    const seconds = (this.motion.angle / (2 * Math.PI)) * TURN;
+    const length = this.state.length;
+    return this.loaded?.loop && length > 0 ? ((seconds % length) + length) % length : seconds;
+  }
+
+  /** The beat under the needle right now; whole numbers fall on the grid. Null without one. */
+  beat(): number | null {
+    const grid = this.state.grid;
+    return grid ? beatAt(grid, this.seconds()) : null;
+  }
+
+  /** Brings the beat a little forward (1) or back (-1), as a touch on the jog's side. */
+  nudgeBeat = (direction: 1 | -1) => {
+    if (!this.track) return;
+    if (!this.state.playing) {
+      this.motion.angle = Math.max(0, this.motion.angle + direction * NUDGE_TURN);
+      this.paint();
+      this.run();
+      return;
+    }
+    // About 20 ms over a quarter of a second, a touch the ear hardly notices.
+    this.motion.nudge = NOMINAL * (1 + this.state.pitch) * (1 + direction * 0.08);
+    this.motion.nudgeUntil = performance.now() + 250;
+    this.run();
+  };
 
   togglePlay = () => {
     if (!this.track || this.state.status === "error") return;
@@ -431,7 +477,7 @@ export class DeckPlayer {
 
   /** The track's tempo as it plays now, with the pitch; null while unknown. */
   tempo(): number | null {
-    const bpm = this.track?.bpm;
+    const bpm = this.state.grid?.bpm ?? this.track?.bpm;
     return bpm ? bpm * (1 + this.state.pitch) : null;
   }
 
@@ -453,7 +499,7 @@ export class DeckPlayer {
 
   /** Plays at `target` BPM, or as near as the range allows. False when a tempo is unknown. */
   syncTo(target: number | null): boolean {
-    const bpm = this.track?.bpm;
+    const bpm = this.state.grid?.bpm ?? this.track?.bpm;
     if (!bpm || !target) return false;
     this.set({ pitch: syncPitch(bpm, target, this.state.range) });
     return true;
