@@ -159,9 +159,47 @@ summary:focus-visible,
   color: var(--ink);
 }
 
+/* Drawn by hand: the browser's own slider has an outlined track. */
 .volume input {
+  appearance: none;
   width: 110px;
-  accent-color: var(--tomato);
+  height: 18px;
+  margin: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
+
+.volume input::-webkit-slider-runnable-track {
+  height: 4px;
+  border: 0;
+  border-radius: 2px;
+  background: var(--lavender-300);
+}
+
+.volume input::-moz-range-track {
+  height: 4px;
+  border: 0;
+  border-radius: 2px;
+  background: var(--lavender-300);
+}
+
+.volume input::-webkit-slider-thumb {
+  appearance: none;
+  width: 14px;
+  height: 14px;
+  margin-top: -5px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--tomato);
+}
+
+.volume input::-moz-range-thumb {
+  width: 14px;
+  height: 14px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--tomato);
 }
 
 /* ---- Stage: the deck and what mixes with it ---- */
@@ -506,10 +544,14 @@ summary:focus-visible,
   gap: 10px;
 }
 
+/* A small cover beside the title, centred on the title and the key and BPM line. */
 .suggestion {
-  display: flex;
+  display: grid;
+  grid-template-columns: 32px minmax(0, 1fr);
+  grid-template-rows: auto auto auto;
   align-items: center;
-  gap: 12px;
+  column-gap: 10px;
+  row-gap: 2px;
   width: 100%;
   padding: 10px;
   border: 1px solid var(--lavender-200);
@@ -524,15 +566,25 @@ summary:focus-visible,
 }
 
 .suggestion .cover {
-  width: 48px;
-  height: 48px;
+  grid-column: 1;
+  grid-row: 1 / 3;
+  width: 32px;
+  height: 32px;
+  border-radius: 6px;
 }
 
+/* Its spans take their own places in the card's grid. */
 .suggestion-text {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
+  display: contents;
+}
+
+.suggestion-title,
+.suggestion-meta {
+  grid-column: 2;
   min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .suggestion-title {
@@ -545,6 +597,9 @@ summary:focus-visible,
 }
 
 .suggestion-move {
+  grid-column: 1 / -1;
+  grid-row: 3;
+  margin-top: 4px;
   font-size: 12px;
   color: var(--lavender-700);
 }
@@ -775,7 +830,7 @@ summary:focus-visible,
 .source {
   flex: 1 1 380px;
   display: grid;
-  grid-template-columns: 1fr auto;
+  grid-template-columns: 1fr auto auto;
   gap: 6px 10px;
 }
 
@@ -882,6 +937,30 @@ progress::-moz-progress-bar {
 
 .pending p {
   flex: 1 1 420px;
+}
+
+.pending {
+  position: relative;
+  padding-right: 52px;
+}
+
+.pending-close {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--butter-900);
+  cursor: pointer;
+}
+
+.pending-close:hover {
+  background: var(--butter-300);
 }
 
 .pending-hint {

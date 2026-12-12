@@ -27,6 +27,8 @@ export type Track = {
   sizeBytes: number;
   /** Length in seconds, from the file. Null when it could not be read. */
   duration: number | null;
+  /** Why the last analysis of this very file failed (a problem code); null when it did not. */
+  analysisError: string | null;
   /** Whether the file is in the folder of its genre. */
   inPlace: boolean;
 };
@@ -114,6 +116,11 @@ export type Api = {
   drives(): Promise<Drive[]>;
   exportPlan(serial: string): Promise<ExportPlan>;
   export(serial: string): Promise<Job>;
+  /**
+   * Opens the system's folder picker and gives the folder chosen, or null if cancelled.
+   * Null when there is no picker (the demo runs in the browser alone).
+   */
+  browse: ((initial: string, title: string) => Promise<string | null>) | null;
   /** Where the browser can fetch the track's audio. Null when there is no file (the demo). */
   audioUrl(track: Track): string | null;
   /** The picture embedded in the file, if it has one; the address may also answer 404. */

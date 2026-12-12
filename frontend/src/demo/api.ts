@@ -218,6 +218,7 @@ export function createDemoApi(stepMs = 60): Api {
     },
     // The fictional tracks have no files: the player makes a loop in their key and tempo.
     audioUrl: () => null,
+    browse: null,
     coverUrl: (track) => demoCover(Number.parseInt(track.id.slice(1), 10) - 1),
   };
 }

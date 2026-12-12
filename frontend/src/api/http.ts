@@ -64,6 +64,8 @@ export const httpApi: Api = {
   job: () => request("/api/job"),
   cancel: () => request("/api/job/cancel", {}),
   scan: (folder) => request("/api/scan", { folder }),
+  browse: async (initial, title) =>
+    (await request<{ folder: string | null }>("/api/browse", { initial, title })).folder,
   analyze: () => request("/api/analyze", {}),
   updateTrack: (id, changes) => request("/api/track", { id, changes }),
   organizePlan: () => request("/api/organize"),

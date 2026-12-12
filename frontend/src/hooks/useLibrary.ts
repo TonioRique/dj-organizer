@@ -118,5 +118,5 @@ export function useLibrary(api: Api) {
 
   const cancel = useCallback(() => void api.cancel().catch(fail), [api, fail]);
 
-  return { library, loaded, job, notice, run, cancel, updateTrack };
+  return { library, loaded, job, notice, run, cancel, updateTrack, fail };
 }

@@ -29,11 +29,12 @@ const FIRST_SORT: Sort = { key: "bpm", direction: "asc" };
 
 export function App({ api, footer }: Props) {
   const { t, language, setLanguage } = useI18n();
-  const { library, loaded, job, notice, run, cancel, updateTrack } = useLibrary(api);
+  const { library, loaded, job, notice, run, cancel, updateTrack, fail } = useLibrary(api);
   const [player] = useState(() => new Player(api));
   const soundOn = usePlayer(player, (s) => s.soundOn);
   const volume = usePlayer(player, (s) => s.volume);
   const [typedFolder, setTypedFolder] = useState<string | null>(null);
+  const [browsing, setBrowsing] = useState(false);
   const [filters, setFilters] = useState<FilterState>(EMPTY_FILTERS);
   const [sort, setSort] = useState<Sort>(FIRST_SORT);
   const [deckId, setDeckId] = useState<string | null>(null);
@@ -54,11 +55,28 @@ export function App({ api, footer }: Props) {
   const firstTrack = useMemo(() => sortTracks(tracks, FIRST_SORT)[0] ?? null, [tracks]);
   const deck: Track | null = tracks.find((track) => track.id === deckId) ?? firstTrack;
   const pending = useMemo(() => tracks.filter(needsAnalysis), [tracks]);
+  // Closing the notice hides it for these tracks; it comes back when the list changes.
+  const pendingKey = pending.map((track) => track.id).join(",");
+  const [hiddenFor, setHiddenFor] = useState<string | null>(null);
   const busy = job !== null || !loaded;
   const empty = busy || tracks.length === 0;
 
   useEffect(() => player.load(deck), [player, deck]);
   useEffect(() => player.dispose, [player]);
+
+  /** Picks the folder in the system dialog; the user still presses Scan to read it. */
+  async function browse() {
+    if (!api.browse) return;
+    setBrowsing(true);
+    try {
+      const chosen = await api.browse(folder, t.library.browseTitle);
+      if (chosen) setTypedFolder(chosen);
+    } catch (error) {
+      fail(error);
+    } finally {
+      setBrowsing(false);
+    }
+  }
 
   function load(track: Track) {
     setDeckId(track.id);
@@ -165,6 +183,16 @@ export function App({ api, footer }: Props) {
               autoComplete="off"
               onChange={(event) => setTypedFolder(event.target.value)}
             />
+            {api.browse && (
+              <button
+                type="button"
+                className="button button-outline"
+                disabled={busy || browsing}
+                onClick={() => void browse()}
+              >
+                {t.library.browse}
+              </button>
+            )}
             <button
               type="submit"
               className="button button-outline"
@@ -233,8 +261,19 @@ export function App({ api, footer }: Props) {
           )}
         </div>
 
-        {pending.length > 0 && !job && (
+        {pending.length > 0 && !job && hiddenFor !== pendingKey && (
           <div className="pending" role="note">
+            <button
+              type="button"
+              className="pending-close"
+              aria-label={t.library.hidePending}
+              title={t.library.hidePending}
+              onClick={() => setHiddenFor(pendingKey)}
+            >
+              <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true">
+                <path d="M1 1l10 10M11 1L1 11" stroke="currentColor" strokeWidth="2" />
+              </svg>
+            </button>
             <p>
               {t.library.pending(
                 pending.length,

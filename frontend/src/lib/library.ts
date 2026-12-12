@@ -109,8 +109,12 @@ export function fileNameOf(path: string): string {
   return path.slice(path.lastIndexOf("/") + 1);
 }
 
+/** Still missing a value, and not a file whose analysis already failed. */
 export function needsAnalysis(track: Track): boolean {
-  return track.bpm === null || track.key === null || track.energy === null;
+  return (
+    track.analysisError === null &&
+    (track.bpm === null || track.key === null || track.energy === null)
+  );
 }
 
 /**

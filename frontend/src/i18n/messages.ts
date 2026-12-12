@@ -85,6 +85,9 @@ const en = {
     folder: "Music folder",
     folderPlaceholder: "D:\\Music",
     scan: "Scan",
+    browse: "Browse…",
+    browseTitle: "Choose the music folder",
+    hidePending: "Hide this notice",
     actions: "Library actions",
     pending: (count: number, names: string) =>
       `${count === 1 ? "1 track has" : `${count} tracks have`} not been analyzed yet: ${names}.`,
@@ -146,6 +149,7 @@ const en = {
     loaded: "on the deck",
     mixes: "mixes with the deck",
     needsAnalysis: "needs analysis",
+    analysisFailed: "could not be analyzed",
     energyValue: (energy: number, estimated: boolean) =>
       `Energy ${energy} of 10${estimated ? ", estimated from the audio" : ""}`,
     disagrees: (detected: string) => `The audio sounds like ${detected}`,
@@ -234,6 +238,8 @@ const en = {
     offline: () => "Cannot reach DJ Organizer. Is it still running in the terminal?",
     failed: (p: { status?: unknown }) => `The request failed (${String(p.status)}).`,
     busy: () => "Another task is still running.",
+    picker_open: () => "The folder picker is already open. Look for it behind this window.",
+    picker_failed: () => "The folder picker could not open. Type the folder instead.",
     scan_first: () => "Scan a music folder first.",
     folder_required: () => "Type the path of your music folder.",
     folder_not_found: (p: { folder?: unknown }) => `Folder not found: ${String(p.folder)}`,
@@ -257,6 +263,7 @@ const en = {
   /** Why one file failed. "os" and "decode" keep the text of the system or the decoder. */
   fileProblem: {
     too_short: "shorter than 5 seconds",
+    needs_ffmpeg: "this format needs ffmpeg, which is not installed",
     crashed: "the analysis crashed on this file",
     too_big_fat32: "larger than 4 GB, the limit of FAT32",
     gone: "no longer where it was moved to",
@@ -334,6 +341,9 @@ const pt: Messages = {
     folder: "Pasta de músicas",
     folderPlaceholder: "D:\\Músicas",
     scan: "Ler pasta",
+    browse: "Procurar…",
+    browseTitle: "Escolha a pasta de músicas",
+    hidePending: "Fechar este aviso",
     actions: "Ações da biblioteca",
     pending: (count, names) =>
       `${count === 1 ? "1 faixa ainda não foi analisada" : `${count} faixas ainda não foram analisadas`}: ${names}.`,
@@ -395,6 +405,7 @@ const pt: Messages = {
     loaded: "no deck",
     mixes: "combina com o deck",
     needsAnalysis: "falta analisar",
+    analysisFailed: "não deu para analisar",
     energyValue: (energy, estimated) =>
       `Energia ${energy} de 10${estimated ? ", estimada pelo áudio" : ""}`,
     disagrees: (detected) => `O áudio parece ${detected}`,
@@ -482,6 +493,8 @@ const pt: Messages = {
     offline: () => "Não foi possível falar com o DJ Organizer. Ele ainda está rodando no terminal?",
     failed: (p) => `O pedido falhou (${String(p.status)}).`,
     busy: () => "Outra tarefa ainda está rodando.",
+    picker_open: () => "O seletor de pastas já está aberto. Procure atrás desta janela.",
+    picker_failed: () => "Não deu para abrir o seletor de pastas. Digite a pasta.",
     scan_first: () => "Leia uma pasta de músicas primeiro.",
     folder_required: () => "Digite o caminho da sua pasta de músicas.",
     folder_not_found: (p) => `Pasta não encontrada: ${String(p.folder)}`,
@@ -503,6 +516,7 @@ const pt: Messages = {
 
   fileProblem: {
     too_short: "tem menos de 5 segundos",
+    needs_ffmpeg: "este formato precisa do ffmpeg, que não está instalado",
     crashed: "a análise travou neste arquivo",
     too_big_fat32: "maior que 4 GB, o limite do FAT32",
     gone: "não está mais onde foi colocado",

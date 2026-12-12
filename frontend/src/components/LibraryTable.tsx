@@ -132,6 +132,13 @@ export function LibraryTable(props: Props) {
                         {loaded && <span className="key-note">{t.table.loaded}</span>}
                         {mixes && <span className="key-note">{t.table.mixes}</span>}
                       </span>
+                    ) : track.analysisError ? (
+                      <span
+                        className="missing"
+                        title={t.fileProblem[track.analysisError] ?? undefined}
+                      >
+                        {t.table.analysisFailed}
+                      </span>
                     ) : (
                       <span className="missing">{t.table.needsAnalysis}</span>
                     )}

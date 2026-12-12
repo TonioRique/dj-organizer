@@ -174,6 +174,41 @@ describe("library", () => {
     expect(screen.queryByRole("button", { name: /^Analyze/ })).not.toBeInTheDocument();
   });
 
+  it("closes the notice, and leaves out tracks whose analysis failed", async () => {
+    const api = createDemoApi(0);
+    const library = vi.fn(async () => {
+      const data = await api.library();
+      const [failed] = data.tracks.filter((track) => track.bpm === null);
+      return {
+        ...data,
+        tracks: data.tracks.map((track) =>
+          track.id === failed!.id ? { ...track, analysisError: "needs_ffmpeg" } : track,
+        ),
+      };
+    });
+    const user = await open({ ...api, library });
+    const note = within(screen.getByRole("note"));
+    expect(note.getByText(/2 tracks have not been analyzed yet/)).toBeInTheDocument();
+    const failed = table().getByText("could not be analyzed");
+    expect(failed).toHaveAttribute("title", "this format needs ffmpeg, which is not installed");
+
+    await user.click(note.getByRole("button", { name: "Hide this notice" }));
+    expect(screen.queryByRole("note")).not.toBeInTheDocument();
+  });
+
+  it("fills the folder from the system's folder picker", async () => {
+    const browse = vi.fn(async () => "E:\\Sets\\House");
+    const user = await open({ browse });
+    await user.click(button("Browse…"));
+    expect(browse).toHaveBeenCalledWith(expect.any(String), "Choose the music folder");
+    expect(screen.getByLabelText("Music folder")).toHaveValue("E:\\Sets\\House");
+  });
+
+  it("has no Browse button in the demo, which cannot open a picker", async () => {
+    await open();
+    expect(screen.queryByRole("button", { name: "Browse…" })).not.toBeInTheDocument();
+  });
+
   it("sets the volume and remembers it", async () => {
     const user = await open();
     const slider = screen.getByRole("slider", { name: "Volume" });
