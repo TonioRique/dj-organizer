@@ -12,6 +12,12 @@ const NOMINAL = (2 * Math.PI) / TURN;
 const PREVIEW_MS = 7000;
 /** The mouse has to rest on a track this long before its preview starts. */
 const HOVER_MS = 200;
+/** A hidden tab gets no animation frames, so the record turns on a timer there. */
+const HIDDEN_TICK_MS = 100;
+
+function tabHidden(): boolean {
+  return typeof document !== "undefined" && document.hidden;
+}
 /** How loud both decks stay while a preview plays over them: a small dip, not a cut. */
 export const DUCKED = 0.6;
 /** How loud a preview plays, against the decks' full level: always under them. */
@@ -198,6 +204,7 @@ export class DeckPlayer {
     grabbed: false,
   };
   private frame = 0;
+  private timer: ReturnType<typeof setTimeout> | undefined;
   private last = 0;
   private platter: SVGGElement | null = null;
 
@@ -449,14 +456,39 @@ export class DeckPlayer {
   };
 
   private run() {
-    if (this.frame || typeof requestAnimationFrame === "undefined") return;
+    if (this.frame || this.timer !== undefined) return;
     this.last = performance.now();
-    this.frame = requestAnimationFrame(this.tick);
+    this.schedule();
+  }
+
+  private schedule() {
+    if (tabHidden()) {
+      this.timer = setTimeout(() => this.tick(performance.now()), HIDDEN_TICK_MS);
+    } else if (typeof requestAnimationFrame !== "undefined") {
+      this.frame = requestAnimationFrame(this.tick);
+    }
+  }
+
+  private cancel() {
+    if (this.frame) cancelAnimationFrame(this.frame);
+    clearTimeout(this.timer);
+    this.frame = 0;
+    this.timer = undefined;
+  }
+
+  /** The tab was hidden or shown: a waiting frame may never come, so wait the other way. */
+  retime() {
+    if (!this.frame && this.timer === undefined) return;
+    this.cancel();
+    this.schedule();
   }
 
   private tick = (now: number) => {
     this.frame = 0;
-    const dt = Math.min(0.05, Math.max(0, (now - this.last) / 1000));
+    this.timer = undefined;
+    // Frames come steadily, so a long gap is a hiccup; a hidden tab's timer is just slow.
+    const cap = tabHidden() ? 1 : 0.05;
+    const dt = Math.min(cap, Math.max(0, (now - this.last) / 1000));
     this.last = now;
     const m = this.motion;
     const playing = this.state.playing;
@@ -561,8 +593,7 @@ export class DeckPlayer {
   /** Stops the record and forgets the audio, which belonged to the closed context. */
   dispose() {
     this.stopSource();
-    if (this.frame) cancelAnimationFrame(this.frame);
-    this.frame = 0;
+    this.cancel();
     this.loaded = null;
     this.pending = null;
     this.chain = null;
@@ -607,6 +638,11 @@ export class Player {
       loaded: (index) => this.current.reference !== index && this.set({ reference: index }),
     };
     this.decks = [new DeckPlayer(0, api, mixer), new DeckPlayer(1, api, mixer)];
+    if (typeof document !== "undefined") {
+      document.addEventListener("visibilitychange", () => {
+        for (const deck of this.decks) deck.retime();
+      });
+    }
   }
 
   subscribe = (listener: () => void) => {

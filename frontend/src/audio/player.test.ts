@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { createDemoApi } from "../demo/api";
 import { sampleTracks } from "../demo/sample-library";
 import { bandGain, crossfadeGains, DUCKED, filterCutoffs, Player, PREVIEW_LEVEL } from "./player";
@@ -17,6 +17,33 @@ describe("Player", () => {
     player.leave(second!);
     expect(player.getState().previewId).toBeNull();
     player.dispose();
+  });
+
+  describe("in a hidden tab", () => {
+    afterEach(() => {
+      vi.useRealTimers();
+      Reflect.deleteProperty(document, "hidden");
+    });
+
+    it("turns the record on a timer, and stops it when paused", () => {
+      vi.useFakeTimers();
+      const player = new Player(createDemoApi(0));
+      player.decks[0].load(first!);
+      player.decks[0].togglePlay();
+      Object.defineProperty(document, "hidden", { configurable: true, get: () => true });
+      // A hidden tab gets no animation frames, so they must not be what turns the record.
+      const frames = vi.spyOn(window, "requestAnimationFrame");
+      document.dispatchEvent(new Event("visibilitychange"));
+      vi.advanceTimersByTime(500);
+      expect(vi.getTimerCount()).toBeGreaterThan(0);
+
+      player.decks[0].togglePlay();
+      vi.advanceTimersByTime(3000);
+      expect(player.getState().decks[0].playing).toBe(false);
+      expect(vi.getTimerCount()).toBe(0);
+      expect(frames).not.toHaveBeenCalled();
+      player.dispose();
+    });
   });
 
   it("keeps the two decks apart", () => {
