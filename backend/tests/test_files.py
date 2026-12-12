@@ -29,7 +29,9 @@ def apply(db):
 
 
 def test_organize_moves_into_genre_folders_without_overwriting(db, messy):
-    assert apply(db) == {"moved": 2, "errors": []}
+    result = apply(db)
+    assert (result["moved"], result["errors"]) == (2, [])
+    assert sorted(m["folder"] for m in result["moves"]) == ["Afro-House", "Techno"]
     assert tree(messy) == {
         "Techno/one.flac",
         "Techno/one.lrc",
@@ -51,6 +53,23 @@ def test_undo_puts_everything_back(db, messy):
     assert len(organize.plan_organize(db)["moves"]) == 2
     with pytest.raises(UserError, match="nothing to undo"):
         organize.undo_organize(db)
+
+
+def test_loose_files_go_to_their_genre_at_once_and_undo_brings_them_back(db, music, add_track):
+    add_track("loose.flac", title="Loose", genre="Techno")
+    add_track("nothing.flac", title="No genre")
+    add_track("Unsorted/deep.flac", title="Deep", genre="House")
+    library.scan(db, str(music))
+    before = tree(music)
+
+    result = organize.organize_loose(db)
+    assert result["moves"] == [{"file": "loose.flac", "folder": "Techno"}]
+    assert "Techno/loose.flac" in tree(music)
+    assert {"nothing.flac", "Unsorted/deep.flac"} <= tree(music)  # left where they were
+
+    assert organize.undoable_moves(db) == 1
+    organize.undo_organize(db)
+    assert tree(music) == before
 
 
 def test_undo_never_overwrites_and_can_be_retried(db, messy):

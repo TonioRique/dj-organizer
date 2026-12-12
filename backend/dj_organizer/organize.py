@@ -9,7 +9,7 @@ from . import undolog
 from .db import open_db
 from .errors import ConflictError, UserError, file_problem, os_problem
 from .files import SIDECAR_EXT, is_under, move_file, remove_empty_folders
-from .genres import genre_folders
+from .genres import NO_GENRE, genre_folders
 from .library import Progress, music_folder, no_progress
 
 
@@ -22,8 +22,15 @@ def _free_name(path: str, taken: set[str]) -> str:
     return candidate
 
 
-def plan_organize(db: Path) -> dict:
-    """What would move where. `planId` identifies this exact plan. Touches nothing."""
+def _is_loose(path: str, root: str, genre: str | None) -> bool:
+    """Right in the music folder, not in any subfolder, and with a genre to go to."""
+    folder = os.path.normcase(os.path.normpath(os.path.dirname(path)))
+    return folder == os.path.normcase(os.path.normpath(root)) and (genre or NO_GENRE) != NO_GENRE
+
+
+def plan_organize(db: Path, loose_only: bool = False) -> dict:
+    """What would move where. `planId` identifies this exact plan. Touches nothing.
+    `loose_only` keeps to the files lying in the music folder itself."""
     root = music_folder(db)
     folder_for = genre_folders(root)
     moves, taken = [], set()
@@ -33,24 +40,28 @@ def plan_organize(db: Path) -> dict:
             src = row["location"]
             if not is_under(src, root) or not os.path.isfile(src):
                 continue
+            if loose_only and not _is_loose(src, root, row["genre"]):
+                continue
             folder = os.path.join(root, folder_for(row["genre"]))
             if is_under(src, folder):  # already there, also when in a subfolder
                 continue
             dst = _free_name(os.path.join(folder, os.path.basename(src)), taken)
             taken.add(os.path.normcase(dst))
             moves.append({"id": row["id"], "src": src, "dst": dst})
-    digest = hashlib.sha256(json.dumps([root, moves]).encode()).hexdigest()[:16]
+    digest = hashlib.sha256(json.dumps([root, loose_only, moves]).encode()).hexdigest()[:16]
     return {"planId": digest, "root": root, "moves": moves}
 
 
-def apply_organize(db: Path, plan_id: str, progress: Progress = no_progress) -> dict:
+def apply_organize(
+    db: Path, plan_id: str, progress: Progress = no_progress, loose_only: bool = False
+) -> dict:
     """Carries out the plan that was previewed, and only that one."""
-    plan = plan_organize(db)
+    plan = plan_organize(db, loose_only)
     if plan["planId"] != plan_id:
         raise ConflictError(
             "The library changed since this preview. Check the new one first.", "plan_changed"
         )
-    moved, errors = 0, []
+    moved, errors, done_moves = 0, [], []
     with undolog.UndoLog(db, "organize") as log:
         for done, move in enumerate(plan["moves"], 1):
             src, dst = move["src"], move["dst"]
@@ -66,6 +77,8 @@ def apply_organize(db: Path, plan_id: str, progress: Progress = no_progress) -> 
             with open_db(db) as con:
                 con.execute("UPDATE tracks SET location = ? WHERE id = ?", (dst, move["id"]))
             moved += 1
+            folder = os.path.relpath(os.path.dirname(dst), plan["root"]).replace(os.sep, "/")
+            done_moves.append({"file": os.path.basename(src), "folder": folder})
             for extension in SIDECAR_EXT:
                 side_src = os.path.splitext(src)[0] + extension
                 side_dst = os.path.splitext(dst)[0] + extension
@@ -77,7 +90,14 @@ def apply_organize(db: Path, plan_id: str, progress: Progress = no_progress) -> 
                         errors.append(os_problem(os.path.basename(side_src), error))
             remove_empty_folders(os.path.dirname(src), plan["root"])
             progress(done, len(plan["moves"]), os.path.basename(src))
-    return {"moved": moved, "errors": errors}
+    return {"moved": moved, "errors": errors, "moves": done_moves}
+
+
+def organize_loose(db: Path, progress: Progress = no_progress) -> dict:
+    """Moves the files lying in the music folder itself into their genre folders, at once.
+    The same undo as organizing puts them back."""
+    plan = plan_organize(db, loose_only=True)
+    return apply_organize(db, plan["planId"], progress, loose_only=True)
 
 
 def undoable_moves(db: Path) -> int:

@@ -55,6 +55,7 @@ class Api:
             "/api/track": self.update_track,
             "/api/organize": self.organize,
             "/api/organize/undo": self.undo_organize,
+            "/api/organize/loose": self.organize_loose,
             "/api/export/plan": self.export_plan,
             "/api/export": self.export,
             "/api/job/cancel": self.cancel,
@@ -102,6 +103,9 @@ class Api:
     def organize(self, body: dict) -> dict:
         plan_id = str(body["planId"])
         return self.jobs.start("organize", lambda p: organize.apply_organize(self.db, plan_id, p))
+
+    def organize_loose(self, _body: dict) -> dict:
+        return self.jobs.start("organize", lambda p: organize.organize_loose(self.db, p))
 
     def undo_organize(self, _body: dict) -> dict:
         return self.jobs.start("undo", lambda p: organize.undo_organize(self.db, p))
