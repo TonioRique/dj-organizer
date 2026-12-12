@@ -1,6 +1,7 @@
 """The music folder as a library: scanning it, listing it and editing tracks."""
 
 import os
+import re
 from collections import Counter
 from collections.abc import Callable
 from pathlib import Path
@@ -109,14 +110,28 @@ def _analysis_error(row, has_ffmpeg: bool) -> str | None:
     return None if code == "needs_ffmpeg" and has_ffmpeg else code
 
 
+_BITRATE = re.compile(r"\s*[(\[]\s*\d+\s*kbps\s*[)\]]", re.IGNORECASE)
+
+
+def split_artist(title: str, artist: str) -> tuple[str, str]:
+    """Title and artist to show. A file with no artist often carries it in its name or title,
+    as "Artist - Title": it is taken from there. A bitrate note such as "(320kbps)" goes."""
+    title = _BITRATE.sub("", title).strip() or title
+    if artist or " - " not in title:
+        return title, artist
+    name, rest = (part.strip() for part in title.split(" - ", 1))
+    return (rest, name) if name and rest else (title, artist)
+
+
 def _wire(row, root: str, folder: str, has_ffmpeg: bool = False) -> dict:
     """A track the way the interface receives it."""
     path = os.path.relpath(row["location"], root).replace(os.sep, "/")
     energy = row["energy"] if row["energy"] is not None else row["energy_an"]
+    title, artist = split_artist(row["title"] or os.path.basename(path), row["artist"] or "")
     return {
         "id": str(row["id"]),
-        "title": row["title"] or os.path.basename(path),
-        "artist": row["artist"] or "",
+        "title": title,
+        "artist": artist,
         "bpm": row["bpm"],
         "bpmDetected": row["bpm_an"],
         "key": row["camelot"],

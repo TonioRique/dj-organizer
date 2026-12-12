@@ -151,3 +151,23 @@ def test_tracks_that_only_lacked_ffmpeg_come_back_once_it_is_there(
     monkeypatch.setattr(ffmpeg, "find", lambda: "ffmpeg")
     assert tracks(db)["Song"]["analysisError"] is None
     assert analysis.analyze_library(db, workers=1)["total"] == 1
+
+
+@pytest.mark.parametrize(
+    ("title", "artist", "expected"),
+    [
+        (
+            "Tom & Collins, JADED & CRCLE - Ibiza (320kbps)",
+            "",
+            ("Ibiza", "Tom & Collins, JADED & CRCLE"),
+        ),
+        ("LARRY LATENIGHT - ADDICTED", "", ("ADDICTED", "LARRY LATENIGHT")),
+        ("Dreamer - Sax Version", "Sabo", ("Dreamer - Sax Version", "Sabo")),
+        ("Low Orbit", "", ("Low Orbit", "")),
+        (" - Untitled", "", (" - Untitled".strip(), "")),
+    ],
+)
+def test_split_artist_takes_the_artist_from_the_title_only_when_it_is_missing(
+    title, artist, expected
+):
+    assert library.split_artist(title, artist) == expected
