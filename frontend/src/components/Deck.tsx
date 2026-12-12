@@ -23,16 +23,22 @@ type Props = {
   player: Player;
   index: DeckIndex;
   track: Track | null;
-  /** Where the deck 2 animation lands: the cover and the record. */
+  /** Where a flying record lands: the cover and the record. */
   coverRef?: Ref<HTMLDivElement>;
   jogRef?: Ref<HTMLDivElement>;
-  /** Kept in place but not shown, while a cover flies to it. */
+  /** Kept in place but not shown, while a cover flies to it the first time. */
   hidden?: boolean;
-  /** "reveal": the parts come in one after the other; "enter": the deck rises from below. */
-  entrance?: "reveal" | "enter" | null;
+  /** A record is flying here: the record, cover and words wait for it; the controls stay. */
+  flying?: boolean;
+  /**
+   * "reveal": the parts come in one after the other; "land": the new words come in once
+   * the record lands; "enter": the deck rises from below.
+   */
+  entrance?: "reveal" | "land" | "enter" | null;
 };
 
-export function Deck({ api, player, index, track, coverRef, jogRef, hidden, entrance }: Props) {
+export function Deck(props: Props) {
+  const { api, player, index, track, coverRef, jogRef, hidden, flying, entrance } = props;
   const { t, language } = useI18n();
   const hintId = useId();
   const deck = player.decks[index];
@@ -68,6 +74,7 @@ export function Deck({ api, player, index, track, coverRef, jogRef, hidden, entr
       data-deck={n}
       aria-label={t.deck.named(n)}
       data-hidden={hidden || undefined}
+      data-flying={flying || undefined}
       data-entrance={entrance ?? undefined}
     >
       <div className="deck-art">
@@ -120,12 +127,6 @@ export function Deck({ api, player, index, track, coverRef, jogRef, hidden, entr
       <div className="deck-title reveal" style={delay(60)}>
         {/* One line each, cut short when long: the deck keeps its size whatever the track. */}
         <h2 title={track.title}>{track.title}</h2>
-        <p className="deck-artist">
-          <span className="deck-artist-name" title={track.artist || undefined}>
-            {track.artist}
-          </span>
-          <GenreBadge genre={track.genre} />
-        </p>
       </div>
 
       <div className="deck-play reveal" style={delay(220)}>
@@ -135,12 +136,24 @@ export function Deck({ api, player, index, track, coverRef, jogRef, hidden, entr
           disabled={status === "error"}
           onClick={() => deck.togglePlay()}
         />
-        {/* Beside the button, on one line, so a problem does not move the controls. */}
-        {(error || noSound) && (
-          <p className="deck-note" role="alert" title={error ? t.deck.cannotPlay : t.deck.noSound}>
-            {error ? t.deck.cannotPlay : t.deck.noSound}
-          </p>
-        )}
+        {/* Artist and genre beside the button, so it does not stand alone on its line. */}
+        <div className="deck-info">
+          <span className="deck-artist-name" title={track.artist || undefined}>
+            {track.artist}
+          </span>
+          <span className="deck-meta">
+            <GenreBadge genre={track.genre} />
+            {(error || noSound) && (
+              <span
+                className="deck-note"
+                role="alert"
+                title={error ? t.deck.cannotPlay : t.deck.noSound}
+              >
+                {error ? t.deck.cannotPlay : t.deck.noSound}
+              </span>
+            )}
+          </span>
+        </div>
       </div>
 
       <p id={hintId} className="visually-hidden">

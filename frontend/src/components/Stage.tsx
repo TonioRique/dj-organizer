@@ -18,15 +18,18 @@ type Props = {
 };
 
 /**
- * idle: nothing moving. grow: the record grows out of the card while the room for deck 2
- * opens. fly: cover and record travel to deck 2. reveal: deck 2's parts come in. enter:
- * another track rises into deck 2 from below.
+ * idle: nothing moving. grow: the record slides out of the card and grows. fly: cover and
+ * record travel to the deck. reveal: deck 2's parts come in the first time it opens. land:
+ * the new title comes in on a deck that was already open. enter: a dropped track rises in
+ * from below.
  */
-type Phase = "idle" | "grow" | "fly" | "reveal" | "enter";
+type Phase = "idle" | "grow" | "fly" | "reveal" | "land" | "enter";
 
-type Flight = { track: Track; from: CardRects };
+type Flight = { track: Track; from: CardRects; to: DeckIndex; first: boolean };
 
-const GROW_MS = 560;
+/** The first opening grows the record more, while the room for deck 2 opens. */
+const GROW_FIRST_MS = 560;
+const GROW_MS = 340;
 const FLY_MS = 820;
 const REVEAL_MS = 1200;
 
@@ -40,15 +43,31 @@ function canAnimate(element: Element | null): element is HTMLElement {
   return !!element && typeof (element as HTMLElement).animate === "function";
 }
 
+const box = (r: DOMRect | DOMRectReadOnly) => ({
+  left: `${r.left}px`,
+  top: `${r.top}px`,
+  width: `${r.width}px`,
+  height: `${r.height}px`,
+});
+
+/** Partway, lifted above both ends: the record travels in an arc. */
+const middle = (a: DOMRect, b: DOMRect, lift: number) => ({
+  left: `${a.left * 0.4 + b.left * 0.6}px`,
+  top: `${Math.min(a.top, b.top) - lift}px`,
+  width: `${a.width * 0.4 + b.width * 0.6}px`,
+  height: `${a.height * 0.4 + b.height * 0.6}px`,
+  offset: 0.55,
+});
+
 /** Deck 1, and once a suggestion is picked, the mixer and deck 2 beside it. */
 export function Stage({ api, player, tracks, deck, onLoadDeck1 }: Props) {
   const { t } = useI18n();
   const [phase, setPhase] = useState<Phase>("idle");
+  // The deck the current animation is about.
+  const [target, setTarget] = useState<DeckIndex>(1);
   const [flight, setFlight] = useState<Flight | null>(null);
-  const [entering, setEntering] = useState(0);
-  // Deck 1 also rises in when a suggestion replaces its track.
-  const [entering1, setEntering1] = useState(0);
-  const [deck1Enters, setDeck1Enters] = useState(false);
+  // Bumped to remount a deck, so a dropped track rises in afresh.
+  const [keys, setKeys] = useState<[number, number]>([0, 0]);
   const [dragging, setDragging] = useState(false);
   const [over, setOver] = useState<DeckIndex | null>(null);
   const crossfader = usePlayer(player, (s) => s.crossfader);
@@ -57,8 +76,10 @@ export function Stage({ api, player, tracks, deck, onLoadDeck1 }: Props) {
   const deck2Id = usePlayer(player, (s) => s.decks[1].trackId);
   const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
   const landed = useRef(true);
-  const coverTarget = useRef<HTMLDivElement>(null);
-  const jogTarget = useRef<HTMLDivElement>(null);
+  const cover1 = useRef<HTMLDivElement>(null);
+  const jog1 = useRef<HTMLDivElement>(null);
+  const cover2 = useRef<HTMLDivElement>(null);
+  const jog2 = useRef<HTMLDivElement>(null);
   const flyingCover = useRef<HTMLDivElement>(null);
   const flyingDisc = useRef<HTMLDivElement>(null);
 
@@ -97,36 +118,27 @@ export function Stage({ api, player, tracks, deck, onLoadDeck1 }: Props) {
     timers.current.push(setTimeout(action, ms));
   }
 
-  function land() {
+  function settle(next: Phase) {
+    setPhase(next);
+    later(() => setPhase("idle"), REVEAL_MS);
+  }
+
+  function land(first: boolean) {
     // Called by the animation's end, or by the timer behind it: only the first one counts.
     if (landed.current) return;
     landed.current = true;
     setFlight(null);
-    setPhase("reveal");
-    later(() => setPhase("idle"), REVEAL_MS);
+    settle(first ? "reveal" : "land");
   }
 
-  /** Cover and record fly from where they are now to deck 2's cover and record. */
-  function fly(from: CardRects, grown: DOMRect) {
+  /** Cover and record fly from where they are now to the deck's cover and record. */
+  function fly(from: CardRects, grown: DOMRect, to: DeckIndex, first: boolean) {
     const cover = flyingCover.current;
     const disc = flyingDisc.current;
-    const coverTo = coverTarget.current?.getBoundingClientRect();
-    const discTo = jogTarget.current?.getBoundingClientRect();
-    if (!canAnimate(cover) || !canAnimate(disc) || !coverTo || !discTo) return land();
+    const coverTo = (to === 0 ? cover1 : cover2).current?.getBoundingClientRect();
+    const discTo = (to === 0 ? jog1 : jog2).current?.getBoundingClientRect();
+    if (!canAnimate(cover) || !canAnimate(disc) || !coverTo || !discTo) return land(first);
     setPhase("fly");
-    const box = (r: DOMRect | DOMRectReadOnly) => ({
-      left: `${r.left}px`,
-      top: `${r.top}px`,
-      width: `${r.width}px`,
-      height: `${r.height}px`,
-    });
-    const middle = (a: DOMRect, b: DOMRect, lift: number) => ({
-      left: `${a.left * 0.4 + b.left * 0.6}px`,
-      top: `${Math.min(a.top, b.top) - lift}px`,
-      width: `${a.width * 0.4 + b.width * 0.6}px`,
-      height: `${a.height * 0.4 + b.height * 0.6}px`,
-      offset: 0.55,
-    });
     const options = { duration: FLY_MS, easing: "cubic-bezier(.45,0,.2,1)", fill: "forwards" };
     cover.animate(
       [box(from.cover), middle(from.cover, coverTo, 24), box(coverTo)],
@@ -139,84 +151,78 @@ export function Stage({ api, player, tracks, deck, onLoadDeck1 }: Props) {
         { ...box(discTo), transform: "rotate(760deg)" },
       ],
       { ...options, duration: FLY_MS + 80 } as KeyframeAnimationOptions,
-    ).onfinish = () => land();
+    ).onfinish = () => land(first);
   }
 
-  /** A click loads the track on the other deck than the one the suggestions follow. */
-  function pick(track: Track, from: CardRects | null) {
-    if (reference === 1 && opened) toDeck1(track);
-    else toDeck2(track, from);
-  }
-
-  function toDeck1(track: Track) {
-    onLoadDeck1(track);
-    if (prefersLessMotion()) return;
-    setEntering1((n) => n + 1);
-    setDeck1Enters(true);
-    later(() => setDeck1Enters(false), REVEAL_MS);
-  }
-
-  function toDeck2(track: Track, from: CardRects | null) {
-    player.stopPreview();
-    player.decks[1].load(track, true);
-    const first = !opened;
-    if (prefersLessMotion()) {
-      setPhase("idle");
-      return;
-    }
-    if (!first) {
-      // The next ones rise into deck 2 from below.
-      setEntering((n) => n + 1);
-      setPhase("enter");
-      later(() => setPhase("idle"), REVEAL_MS);
-      return;
-    }
-    // Dropped rather than clicked: deck 2 simply opens.
-    if (!from) {
-      setPhase("idle");
-      return;
-    }
-    // The first time, the record grows where it is while the room for deck 2 opens.
+  /** The record slides out of the card, grows, and flies to the deck. */
+  function flyFrom(from: CardRects, track: Track, to: DeckIndex, first: boolean) {
+    const growMs = first ? GROW_FIRST_MS : GROW_MS;
     landed.current = false;
-    // A tab in the background may never finish an animation: deck 2 shows up all the same.
-    later(land, GROW_MS + FLY_MS + 900);
-    setFlight({ track, from });
+    // A tab in the background may never finish an animation: the deck shows up all the same.
+    later(() => land(first), growMs + FLY_MS + 900);
+    setTarget(to);
+    setFlight({ track, from, to, first });
     setPhase("grow");
     requestAnimationFrame(() => {
       const disc = flyingDisc.current;
       const r = from.disc;
-      const size = r.width * 1.9;
+      const size = r.width * (first ? 1.9 : 1.5);
       const grown = new DOMRect(
         r.left + r.width / 2 - size / 2,
         r.top + r.height / 2 - size / 2,
         size,
         size,
       );
-      if (!canAnimate(disc)) return land();
+      if (!canAnimate(disc)) return land(first);
       disc.animate(
         [
-          {
-            left: `${r.left}px`,
-            top: `${r.top}px`,
-            width: `${r.width}px`,
-            height: `${r.height}px`,
-            transform: "rotate(0deg)",
-          },
-          {
-            left: `${grown.left}px`,
-            top: `${grown.top}px`,
-            width: `${size}px`,
-            height: `${size}px`,
-            transform: "rotate(220deg)",
-          },
+          { ...box(r), transform: "rotate(0deg)" },
+          { ...box(grown), transform: "rotate(220deg)" },
         ],
-        { duration: GROW_MS, easing: "cubic-bezier(.3,0,.2,1)", fill: "forwards" },
+        { duration: growMs, easing: "cubic-bezier(.3,0,.2,1)", fill: "forwards" },
       );
-      later(() => fly(from, grown), GROW_MS + 80);
+      later(() => fly(from, grown, to, first), growMs + 60);
     });
   }
 
-  const hidden = phase === "grow" || phase === "fly";
+  /**
+   * Puts the track on a deck. From a card click, its record flies there; from a drop, the
+   * deck takes it where the hand let go, and the track rises in from below.
+   */
+  function loadOn(to: DeckIndex, track: Track, from: CardRects | null) {
+    const first = to === 1 && !opened;
+    if (to === 0) onLoadDeck1(track);
+    else {
+      player.stopPreview();
+      player.decks[1].load(track, true);
+    }
+    if (prefersLessMotion()) return setPhase("idle");
+    if (from) return flyFrom(from, track, to, first);
+    if (first) return setPhase("idle");
+    setTarget(to);
+    setKeys(([one, two]) => (to === 0 ? [one + 1, two] : [one, two + 1]));
+    settle("enter");
+  }
+
+  /** A click loads the track on the other deck than the one the suggestions follow. */
+  function pick(track: Track, from: CardRects | null) {
+    loadOn(reference === 1 && opened ? 0 : 1, track, from);
+  }
+
+  // While the record flies, the deck it goes to shows neither the old nor the new one yet:
+  // all of it the first time, only its record, cover and title afterwards.
+  const flying = phase === "grow" || phase === "fly";
+  const firstFlight = flight?.first ?? false;
+  const entranceOf = (index: DeckIndex) =>
+    target !== index
+      ? null
+      : phase === "reveal"
+        ? ("reveal" as const)
+        : phase === "land"
+          ? ("land" as const)
+          : phase === "enter"
+            ? ("enter" as const)
+            : null;
 
   // Each deck takes a dragged card; deck 2's place takes it before deck 2 opens, too.
   const zoneOf = (event: DragEvent<HTMLElement>): DeckIndex =>
@@ -240,9 +246,7 @@ export function Stage({ api, player, tracks, deck, onLoadDeck1 }: Props) {
     const track = tracks.find((t) => t.id === event.dataTransfer.getData(TRACK_DRAG));
     setOver(null);
     setDragging(false);
-    if (!track) return;
-    if (index === 0) toDeck1(track);
-    else toDeck2(track, null);
+    if (track) loadOn(index, track, null);
   }
 
   const deckIds: [string | null, string | null] = [deck1Id, deck2Id];
@@ -265,16 +269,19 @@ export function Stage({ api, player, tracks, deck, onLoadDeck1 }: Props) {
           onDrop={drop}
         >
           <Deck
-            key={entering1}
+            key={keys[0]}
             api={api}
             player={player}
             index={0}
             track={deck}
-            entrance={deck1Enters ? "enter" : null}
+            coverRef={cover1}
+            jogRef={jog1}
+            flying={flying && target === 0}
+            entrance={entranceOf(0)}
           />
         </div>
 
-        <div className="stage-mixer" data-pop={phase === "reveal" || undefined}>
+        <div className="stage-mixer" data-pop={(phase === "reveal" && target === 1) || undefined}>
           {opened && (
             <div className="mixer">
               {/* No label on screen: the slider between the decks speaks for itself. */}
@@ -307,21 +314,22 @@ export function Stage({ api, player, tracks, deck, onLoadDeck1 }: Props) {
         >
           {opened ? (
             <Deck
-              key={entering}
+              key={keys[1]}
               api={api}
               player={player}
               index={1}
               track={deck2}
-              coverRef={coverTarget}
-              jogRef={jogTarget}
-              hidden={hidden}
-              entrance={phase === "reveal" ? "reveal" : phase === "enter" ? "enter" : null}
+              coverRef={cover2}
+              jogRef={jog2}
+              hidden={flying && target === 1 && firstFlight}
+              flying={flying && target === 1 && !firstFlight}
+              entrance={entranceOf(1)}
             />
           ) : (
             <Suggestions
               api={api}
               player={player}
-              reference={opened ? reference : 0}
+              reference={0}
               track={followed}
               suggestions={suggestions}
               deckIds={deckIds}
@@ -336,7 +344,7 @@ export function Stage({ api, player, tracks, deck, onLoadDeck1 }: Props) {
         <Suggestions
           api={api}
           player={player}
-          reference={opened ? reference : 0}
+          reference={reference}
           track={followed}
           suggestions={suggestions}
           deckIds={deckIds}
@@ -346,7 +354,7 @@ export function Stage({ api, player, tracks, deck, onLoadDeck1 }: Props) {
       )}
 
       {flight && (
-        <div className="flight" aria-hidden="true">
+        <div className="flight" data-to={flight.to + 1} aria-hidden="true">
           <div
             className="flight-disc"
             ref={flyingDisc}

@@ -66,7 +66,7 @@ export function Knob({
       className={filter ? "knob knob-filter" : "knob"}
       onDoubleClick={() => onChange((min + max) / 2)}
     >
-      <svg viewBox="0 0 44 44" width="44" height="44" aria-hidden="true">
+      <svg viewBox="0 0 44 44" width="38" height="38" aria-hidden="true">
         <circle cx="22" cy="22" r="20" className="knob-ring" />
         <circle cx="22" cy="22" r="14" fill="#191b29" />
         <line
