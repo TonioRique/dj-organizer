@@ -74,7 +74,7 @@ export function Suggestions({
 
   const list = (
     <ul className="suggest-list">
-      {suggestions.map(({ track, move, bpmDiff, near }) => {
+      {suggestions.map(({ track, move, bpmDiff, near, stretch }) => {
         const on = deckIds.indexOf(track.id);
         const onDeck = on === -1 ? null : on + 1;
         const minor = parseKey(track.key ?? "")?.mode === "A";
@@ -90,8 +90,13 @@ export function Suggestions({
               data-preview={previewId === track.id || undefined}
               data-on-deck={onDeck ?? undefined}
               data-near={near || undefined}
+              data-stretch={stretch ? true : undefined}
               aria-label={
-                (near ? `${t.suggest.near}: ` : "") +
+                (stretch
+                  ? `${t.suggest.stretch}, ${t.suggest.alike[stretch.alike]}: `
+                  : near
+                    ? `${t.suggest.near}: `
+                    : "") +
                 (onDeck !== null
                   ? t.suggest.alreadyOn(track.title, onDeck)
                   : t.suggest.loadTo(
@@ -128,10 +133,16 @@ export function Suggestions({
               <span className="suggestion-text">
                 <span className="suggestion-head">
                   <span className="suggestion-title">{track.title}</span>
-                  {near && (
-                    <span className="near-badge" title={t.suggest.nearLabel}>
-                      {t.suggest.near}
+                  {stretch ? (
+                    <span className="near-badge stretch-badge" title={t.suggest.stretchLabel}>
+                      {t.suggest.stretch}
                     </span>
+                  ) : (
+                    near && (
+                      <span className="near-badge" title={t.suggest.nearLabel}>
+                        {t.suggest.near}
+                      </span>
+                    )
                   )}
                   {onDeck !== null && (
                     <span className="on-deck-badge">{t.suggest.onDeck(onDeck)}</span>
@@ -146,7 +157,9 @@ export function Suggestions({
                     <span className="key-pill" data-mode={minor ? "A" : "B"}>
                       {track.key}
                     </span>
-                    <span className="more">{t.suggest.why[move]}</span>
+                    <span className="more">
+                      {stretch ? t.suggest.alike[stretch.alike] : move && t.suggest.why[move]}
+                    </span>
                   </span>
                   <span className="chip">
                     <strong>{t.number(roundBpm(track.bpm ?? 0))} BPM</strong> {diff}

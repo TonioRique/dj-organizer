@@ -18,6 +18,7 @@ import {
   seededRandom,
   setOrder,
   sortTracks,
+  startTrack,
   type Filters as FilterState,
   type Sort,
 } from "./lib/library";
@@ -69,10 +70,14 @@ export function App({ api, footer }: Props) {
     () => [...new Set([...genres, ...library.genres])].sort((a, b) => a.localeCompare(b)),
     [genres, library.genres],
   );
-  // Until a track is picked, the deck shows the first one by tempo. It does not follow the
-  // filters or the sorting, so the deck never changes under the hand.
-  const firstTrack = useMemo(() => sortTracks(tracks, FIRST_SORT)[0] ?? null, [tracks]);
-  const deck: Track | null = tracks.find((track) => track.id === deckId) ?? firstTrack;
+  // Until a track is picked, the deck shows one drawn at random among those that mix with
+  // another, so each session starts somewhere else. Once drawn it stays: it does not follow
+  // the filters, the sorting or a new analysis, so the deck never changes under the hand.
+  const [chance] = useState(() => Math.random());
+  const [startId, setStartId] = useState<string | null>(null);
+  const drawn = useMemo(() => startTrack(tracks, chance), [tracks, chance]);
+  if (startId === null && drawn) setStartId(drawn.id);
+  const deck: Track | null = tracks.find((track) => track.id === (deckId ?? startId)) ?? drawn;
   const pending = useMemo(() => tracks.filter(needsAnalysis), [tracks]);
   // Closing the notice hides it for these tracks; it comes back when the list changes.
   const pendingKey = pending.map((track) => track.id).join(",");

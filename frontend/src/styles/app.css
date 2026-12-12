@@ -1971,6 +1971,12 @@ progress::-moz-progress-bar {
   text-transform: lowercase;
 }
 
+/* Forced: the badge says it plainly, in the warning color. */
+.stretch-badge {
+  border-color: var(--tomato);
+  color: var(--tomato);
+}
+
 /* Nothing mixes, not even nearly: deck 1 alone, in the middle. */
 .stage[data-layout="solo"] .stage-decks {
   justify-content: center;

@@ -1,5 +1,5 @@
 import type { Language } from "../lib/camelot";
-import type { Fit } from "../lib/library";
+import type { Alike, Fit } from "../lib/library";
 import type { JobKind, Role } from "../lib/types";
 
 type Count = (count: number) => string;
@@ -92,6 +92,14 @@ const en = {
     } satisfies Record<Fit, string>,
     near: "almost",
     nearLabel: "Almost mixes: the key or the BPM is a little further off",
+    stretch: "a stretch",
+    stretchLabel: "Does not really mix: the closest track in the library",
+    alike: {
+      genre: "same genre",
+      bpm: "close BPM",
+      energy: "like energy",
+      key: "close key",
+    } satisfies Record<Alike, string>,
     energy: (energy: number) => `Energy ${energy}`,
     loadTo: (title: string, key: string, bpm: string, n: number) =>
       `${title}, ${key}, ${bpm} BPM. Click to load it on deck ${n}, or drag it to either deck`,
@@ -378,6 +386,14 @@ const pt: Messages = {
     },
     near: "quase",
     nearLabel: "Quase combina: o tom ou o BPM está um pouco mais longe",
+    stretch: "forçada",
+    stretchLabel: "Não combina de verdade: a faixa mais parecida da biblioteca",
+    alike: {
+      genre: "mesmo gênero",
+      bpm: "BPM próximo",
+      energy: "energia parecida",
+      key: "tom próximo",
+    },
     energy: (energy) => `Energia ${energy}`,
     loadTo: (title, key, bpm, n) =>
       `${title}, ${key}, ${bpm} BPM. Clique para levar ao deck ${n}, ou arraste para qualquer deck`,

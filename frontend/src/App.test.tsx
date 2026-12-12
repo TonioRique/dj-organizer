@@ -82,9 +82,10 @@ describe("language", () => {
 });
 
 describe("deck", () => {
-  it("starts with the slowest track and loads the one picked in the table", async () => {
+  it("starts on a track that mixes, and loads the one picked in the table", async () => {
     const user = await open();
-    expect(deck().getByRole("heading", { level: 2 })).toHaveTextContent("Corner Store Sunday");
+    expect(deck().getByRole("heading", { level: 2 }).textContent).not.toBe("");
+    expect(screen.getByRole("complementary", { name: "Mixes with this one" })).toBeInTheDocument();
 
     await user.click(button("Load Low Orbit on the deck"));
     expect(deck().getByRole("heading", { level: 2 })).toHaveTextContent("Low Orbit");
@@ -106,9 +107,13 @@ describe("deck", () => {
     const user = await open();
     await user.click(button("Load Low Orbit on the deck"));
     const suggestions = within(screen.getByRole("complementary", { name: "Mixes with this one" }));
-    const picks = suggestions.getAllByRole("button", { name: /load it on deck 2, or drag it/ });
-    expect(picks.length).toBeGreaterThan(0);
-    expect(picks.length).toBeLessThanOrEqual(3);
+    const all = suggestions.getAllByRole("button", { name: /load it on deck 2, or drag it/ });
+    expect(all.length).toBeGreaterThan(0);
+    expect(all.length).toBeLessThanOrEqual(3);
+    // One of the deck's genre may be added, marked as almost or forced.
+    const picks = all.filter(
+      (pick) => !/^(almost|a stretch)/.test(pick.getAttribute("aria-label")!),
+    );
     for (const pick of picks) {
       const key = within(pick).getByText(/^\d+[AB]$/).textContent;
       expect(["7A", "8A", "9A", "8B"]).toContain(key);
@@ -192,7 +197,7 @@ describe("deck", () => {
     expect(zone).not.toHaveAttribute("data-drop");
   });
 
-  it("stands alone in the middle when nothing mixes, not even nearly", async () => {
+  it("still offers the closest tracks, marked as forced, when nothing mixes", async () => {
     const api = createDemoApi(0);
     const library = vi.fn(async () => {
       const data = await api.library();
@@ -206,8 +211,10 @@ describe("deck", () => {
       };
     });
     await open({ ...api, library });
-    expect(screen.queryByRole("complementary", { name: "Mixes with this one" })).toBeNull();
-    expect(document.querySelector(".stage")).toHaveAttribute("data-layout", "solo");
+    const aside = within(screen.getByRole("complementary", { name: "Mixes with this one" }));
+    expect(aside.getByRole("button", { name: /^a stretch, / })).toBeInTheDocument();
+    expect(aside.getByText("a stretch")).toBeInTheDocument();
+    expect(document.querySelector(".stage")).toHaveAttribute("data-layout", "one");
   });
 
   it("plays a library track on either deck with its small buttons, and pauses it", async () => {

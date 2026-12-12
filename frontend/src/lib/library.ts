@@ -129,15 +129,55 @@ export const MAX_SUGGESTIONS = 3;
  */
 export type Fit = Move | "twoUp" | "twoDown" | "diagonal";
 
+/** What a forced suggestion has most in common with the deck's track. */
+export type Alike = "genre" | "bpm" | "energy" | "key";
+
 export type Suggestion = {
   track: Track;
-  /** How its key relates to the deck's. */
-  move: Fit;
+  /** How its key relates to the deck's; null when it does not mix at all. */
+  move: Fit | null;
   /** Its BPM against the deck's, in percent. */
   bpmDiff: number;
   /** Not a clean match: shown only when nothing matches cleanly. */
   near: boolean;
+  /**
+   * Forced: not even almost a match, only the closest the library has. Shown only when
+   * nothing else is, so the deck is never left without a next track.
+   */
+  stretch?: { alike: Alike };
 };
+
+/** Forced suggestions, when nothing else is: just enough to have a next track. */
+export const MAX_STRETCH = 2;
+
+/**
+ * How far a track is from the deck's, over BPM, key, energy and genre, and what it has
+ * most in common with it. Lower is closer.
+ */
+function distanceTo(deck: Track, track: Track): { cost: number; alike: Alike; bpmDiff: number } {
+  const bpmDiff =
+    deck.bpm && track.bpm !== null ? ((track.bpm - deck.bpm) / deck.bpm) * 100 : Number.NaN;
+  const parts: Record<Alike, number> = {
+    // 10% apart weighs as much as a whole step on each of the others.
+    bpm: Number.isNaN(bpmDiff) ? 3 : Math.abs(bpmDiff) / NEAR_BPM_RANGE,
+    key:
+      !deck.key || !track.key
+        ? 3
+        : moveBetween(deck.key as CamelotKey, track.key as CamelotKey)
+          ? 0.5
+          : farMove(deck.key, track.key)
+            ? 1.5
+            : 3,
+    energy:
+      deck.energy === null || track.energy === null ? 3 : Math.abs(deck.energy - track.energy) / 2,
+    genre: deck.genre && track.genre && deck.genre === track.genre ? 0 : 2,
+  };
+  const alike = (Object.keys(parts) as Alike[]).reduce((best, part) =>
+    parts[part] < parts[best] ? part : best,
+  );
+  const cost = parts.bpm + parts.key + parts.energy + parts.genre;
+  return { cost, alike, bpmDiff: Number.isNaN(bpmDiff) ? 0 : bpmDiff };
+}
 
 type Match = { move: Fit; bpmDiff: number; near: boolean; cost: number };
 
@@ -168,11 +208,37 @@ export function matchBetween(from: Track, next: Track): Match | null {
   return { move, bpmDiff, near, cost: (near ? 3 : 0) + keyCost + distance / NEAR_BPM_RANGE };
 }
 
+/** True when the track has at least one clean match in the library: a good place to start. */
+export function mixesCleanly(tracks: Track[], deck: Track): boolean {
+  return tracks.some((track) => {
+    if (track.id === deck.id) return false;
+    const match = matchBetween(deck, track);
+    return !!match && !match.near;
+  });
+}
+
+/**
+ * The track the deck starts on: drawn at random (`chance` in [0, 1)) among those that mix
+ * cleanly with another, so a new session starts on another track with somewhere to go.
+ * Falls back to any analyzed track, then to any track.
+ */
+export function startTrack(tracks: Track[], chance: number): Track | null {
+  const byId = [...tracks].sort((a, b) => a.id.localeCompare(b.id));
+  const analyzed = byId.filter((track) => track.key && track.bpm !== null);
+  const mixing = analyzed.filter((track) => mixesCleanly(analyzed, track));
+  const pool = mixing.length > 0 ? mixing : analyzed.length > 0 ? analyzed : byId;
+  return pool[Math.floor(chance * pool.length)] ?? null;
+}
+
 /**
  * What mixes with the track on the deck: the same key, one step around the wheel or the
- * relative key, at most 6 % away in BPM. Same key first, then the neighbours, each by the
- * closest energy. When none does, the closest "almost" ones, best first. At most three;
- * the deck's own track is never one of them.
+ * relative key, within a few percent of BPM. The same genre comes first, then the same key,
+ * the closest energy and the closest BPM. When none mixes cleanly, the closest "almost"
+ * ones; when not even those, the closest tracks at all, marked as forced. At most three,
+ * and the deck's own track is never one of them.
+ *
+ * A set keeps to its genre: when the library has another track of the deck's genre, at
+ * least one suggestion is of that genre, forced if it has to be.
  */
 export function suggestionsFor(tracks: Track[], deck: Track | null): Suggestion[] {
   if (!deck) return [];
@@ -186,23 +252,54 @@ export function suggestionsFor(tracks: Track[], deck: Track | null): Suggestion[
     if (match.near) near.push({ ...suggestion, cost: match.cost });
     else clean.push(suggestion);
   }
-  if (clean.length === 0) {
-    return near
-      .sort((a, b) => a.cost - b.cost || a.track.title.localeCompare(b.track.title))
-      .slice(0, MAX_SUGGESTIONS)
-      .map(({ track, move, bpmDiff }) => ({ track, move, bpmDiff, near: true }));
-  }
+  const sameGenre = (track: Track) => !!deck.genre && track.genre === deck.genre;
   const energyGap = (track: Track) =>
     deck.energy === null || track.energy === null ? 99 : Math.abs(track.energy - deck.energy);
-  return clean
-    .sort(
-      (a, b) =>
-        Number(a.move !== "same") - Number(b.move !== "same") ||
-        energyGap(a.track) - energyGap(b.track) ||
-        Math.abs(a.bpmDiff) - Math.abs(b.bpmDiff) ||
-        a.track.title.localeCompare(b.track.title),
-    )
-    .slice(0, MAX_SUGGESTIONS);
+  clean.sort(
+    (a, b) =>
+      Number(!sameGenre(a.track)) - Number(!sameGenre(b.track)) ||
+      Number(a.move !== "same") - Number(b.move !== "same") ||
+      energyGap(a.track) - energyGap(b.track) ||
+      Math.abs(a.bpmDiff) - Math.abs(b.bpmDiff) ||
+      a.track.title.localeCompare(b.track.title),
+  );
+  near.sort((a, b) => a.cost - b.cost || a.track.title.localeCompare(b.track.title));
+  const nearOnes = near.map(({ track, move, bpmDiff }) => ({ track, move, bpmDiff, near: true }));
+  const forced = (pool: Track[]): Suggestion[] =>
+    pool
+      .filter((track) => track.id !== deck.id && track.key && track.bpm !== null)
+      .map((track) => ({ track, ...distanceTo(deck, track) }))
+      .sort((a, b) => a.cost - b.cost || a.track.title.localeCompare(b.track.title))
+      .map(({ track, alike, bpmDiff }) => ({
+        track,
+        move:
+          deck.key && track.key
+            ? moveBetween(deck.key as CamelotKey, track.key as CamelotKey)
+            : null,
+        bpmDiff,
+        near: true,
+        stretch: { alike },
+      }));
+
+  const list =
+    clean.length > 0
+      ? clean.slice(0, MAX_SUGGESTIONS)
+      : nearOnes.length > 0
+        ? nearOnes.slice(0, MAX_SUGGESTIONS)
+        : forced(tracks).slice(0, MAX_STRETCH);
+  if (!deck.genre || list.some((s) => sameGenre(s.track))) return list;
+
+  // None of the deck's genre made it: the best one of that genre takes the last place.
+  const ofGenre =
+    clean.find((s) => sameGenre(s.track)) ??
+    nearOnes.find((s) => sameGenre(s.track)) ??
+    forced(tracks.filter(sameGenre)).map((s) => ({
+      ...s,
+      stretch: { alike: "genre" as const },
+    }))[0];
+  if (!ofGenre) return list;
+  const room = clean.length > 0 || nearOnes.length > 0 ? MAX_SUGGESTIONS : MAX_STRETCH;
+  return [...list.slice(0, room - 1), ofGenre];
 }
 
 /** A track in a set order, and whether it mixes with the one before it. */

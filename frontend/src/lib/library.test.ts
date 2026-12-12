@@ -7,6 +7,7 @@ import {
   filterTracks,
   seededRandom,
   setOrder,
+  startTrack,
   sortTracks,
   suggestionsFor,
 } from "./library";
@@ -104,9 +105,10 @@ describe("suggestionsFor", () => {
     expect(result.map((s) => s.move)).toEqual(["same", "brighter", "up"]);
   });
 
-  it("shows only what there is, and nothing for a deck without key or BPM", () => {
+  it("shows only what there is, and only forced ones for a deck without key or BPM", () => {
     expect(suggestionsFor([deck, make("one", "8A", 130, 5)], deck)).toHaveLength(1);
-    expect(suggestionsFor([deck, make("one", "8A", 124, 5)], make("x", null, 124, 5))).toEqual([]);
+    const [forced] = suggestionsFor([deck, make("one", "8A", 124, 5)], make("x", null, 124, 5));
+    expect(forced!.stretch).toBeDefined();
   });
 
   it("gives the BPM difference in percent", () => {
@@ -139,8 +141,53 @@ describe("suggestionsFor", () => {
     expect(clean.map((s) => s.track.id)).toEqual(["clean"]);
   });
 
-  it("has nothing when not even an almost-match exists", () => {
-    expect(suggestionsFor([deck, make("far", "2A", 124, 5)], deck)).toEqual([]);
+  it("forces the two closest tracks when not even an almost-match exists, and says why", () => {
+    const library = [
+      deck,
+      { ...make("other genre, same energy", "2A", 124, 5), genre: "Techno" },
+      { ...make("same genre", "2A", 150, 9), genre: deck.genre },
+      { ...make("far off", "3B", 170, 1), genre: "Techno" },
+    ];
+    const result = suggestionsFor(library, deck);
+    expect(result).toHaveLength(2);
+    expect(result.every((s) => s.near && s.stretch)).toBe(true);
+    expect(result.map((s) => s.track.id)).not.toContain("far off");
+    expect(result.find((s) => s.track.id === "same genre")!.stretch!.alike).toBe("genre");
+  });
+
+  it("always keeps one of the deck's genre when the library has one", () => {
+    const house = { ...deck, genre: "Afro House" };
+    const library = [
+      house,
+      { ...make("tech one", "8A", 124, 5), genre: "Tech House" },
+      { ...make("tech two", "8A", 125, 5), genre: "Tech House" },
+      { ...make("melodic", "9A", 124, 5), genre: "Melodic House" },
+      { ...make("afro, far key", "2B", 122, 5), genre: "Afro House" },
+    ];
+    const result = suggestionsFor(library, house);
+    expect(result).toHaveLength(3);
+    const afro = result.find((s) => s.track.genre === "Afro House");
+    expect(afro).toMatchObject({ track: { id: "afro, far key" }, stretch: { alike: "genre" } });
+  });
+
+  it("puts the same genre first among the clean matches", () => {
+    const house = { ...deck, genre: "Afro House" };
+    const library = [
+      house,
+      { ...make("same key, other genre", "8A", 124, 5), genre: "Tech House" },
+      { ...make("neighbour, same genre", "9A", 126, 7), genre: "Afro House" },
+    ];
+    expect(suggestionsFor(library, house)[0]!.track.id).toBe("neighbour, same genre");
+  });
+});
+
+describe("startTrack", () => {
+  it("draws among the tracks that mix cleanly with another, and changes with the draw", () => {
+    const mixes = (track: Track) => suggestionsFor(tracks, track).some((s) => !s.near);
+    const drawn = new Set([0, 0.2, 0.4, 0.6, 0.8, 0.99].map((c) => startTrack(tracks, c)!.id));
+    expect(drawn.size).toBeGreaterThan(1);
+    for (const id of drawn) expect(mixes(tracks.find((t) => t.id === id)!)).toBe(true);
+    expect(startTrack(tracks, 0.5)).toBe(startTrack(tracks, 0.5));
   });
 });
 
