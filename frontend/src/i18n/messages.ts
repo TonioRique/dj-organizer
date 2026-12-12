@@ -74,6 +74,9 @@ const en = {
       `Sync deck ${n} to the other deck's tempo. Double click to change the tempo range.`,
     wide: "Wide",
     cannotSync: "No BPM to sync",
+    nudgeOf: (n: number) => `Line up the beat of deck ${n}`,
+    nudgeBack: (n: number) => `Deck ${n} a touch back`,
+    nudgeForward: (n: number) => `Deck ${n} a touch forward`,
   },
 
   controller: {
@@ -87,6 +90,11 @@ const en = {
 
   mixer: {
     crossfaderLabel: "Crossfader between deck 1 and deck 2",
+    phaseViews: [
+      "Phase of deck 2 against deck 1. Click for the pulses.",
+      "Pulses of both decks. Click to hide.",
+      "Show the phase",
+    ] as [string, string, string],
   },
 
   suggest: {
@@ -384,6 +392,9 @@ const pt: Messages = {
       `Sincroniza o deck ${n} com o tempo do outro deck. Clique duas vezes para mudar o alcance do tempo.`,
     wide: "Wide",
     cannotSync: "Sem BPM para sincronizar",
+    nudgeOf: (n) => `Alinhar a batida do deck ${n}`,
+    nudgeBack: (n) => `Deck ${n} um toque para trás`,
+    nudgeForward: (n) => `Deck ${n} um toque para frente`,
   },
 
   controller: {
@@ -397,6 +408,11 @@ const pt: Messages = {
 
   mixer: {
     crossfaderLabel: "Crossfader entre o deck 1 e o deck 2",
+    phaseViews: [
+      "Fase do deck 2 em relação ao deck 1. Clique para ver os pulsos.",
+      "Pulsos dos dois decks. Clique para esconder.",
+      "Mostrar a fase",
+    ],
   },
 
   suggest: {

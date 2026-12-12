@@ -5,7 +5,9 @@ import { suggestionsFor, TRACK_DRAG } from "../lib/library";
 import type { Api, Track } from "../lib/types";
 import { Cover } from "./Cover";
 import { Deck } from "./Deck";
+import { PhaseView } from "./PhaseView";
 import { Suggestions, type CardRects } from "./Suggestions";
+import { followBeats } from "../audio/beats";
 
 type Props = {
   api: Api;
@@ -81,6 +83,7 @@ export function Stage({ api, player, tracks, deck, onLoadDeck1 }: Props) {
   const jog2 = useRef<HTMLDivElement>(null);
   const flyingCover = useRef<HTMLDivElement>(null);
   const flyingDisc = useRef<HTMLDivElement>(null);
+  const stage = useRef<HTMLDivElement>(null);
 
   const deck2 = tracks.find((track) => track.id === deck2Id) ?? null;
   const opened = deck2 !== null;
@@ -94,6 +97,12 @@ export function Stage({ api, player, tracks, deck, onLoadDeck1 }: Props) {
     );
     return suggestionsFor(free, followed);
   }, [tracks, followed, deck1Track, deck2Id]);
+
+  // The rings, the covers and the phase follow the beat on every frame, past React.
+  useEffect(() => {
+    const element = stage.current;
+    return element ? followBeats(player, element) : undefined;
+  }, [player]);
 
   useEffect(() => {
     const pending = timers.current;
@@ -257,6 +266,7 @@ export function Stage({ api, player, tracks, deck, onLoadDeck1 }: Props) {
 
   return (
     <div
+      ref={stage}
       className="stage"
       // Alone when nothing mixes, not even nearly: the deck stands in the middle. Deck 2's
       // place shows up again while a track is dragged, to drop it there.
@@ -288,6 +298,7 @@ export function Stage({ api, player, tracks, deck, onLoadDeck1 }: Props) {
         <div className="stage-mixer" data-pop={(phase === "reveal" && target === 1) || undefined}>
           {opened && (
             <div className="mixer">
+              <PhaseView />
               {/* No label on screen: the slider between the decks speaks for itself. */}
               <div className="crossfader">
                 <span className="crossfader-track">

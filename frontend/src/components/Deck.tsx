@@ -2,7 +2,6 @@ import { useId, type CSSProperties, type Ref } from "react";
 import { usePlayer, type Band, type DeckIndex, type Player } from "../audio/player";
 import { useI18n } from "../i18n/I18n";
 import { musicalName, parseKey } from "../lib/camelot";
-import { roundBpm } from "../lib/library";
 import type { Api, Track } from "../lib/types";
 import { Fader, Knob, PlayButton, TempoFader } from "./Controls";
 import { Cover } from "./Cover";
@@ -10,6 +9,19 @@ import { GenreBadge } from "./GenreBadge";
 
 const GROOVES = [148, 130, 112, 94, 76];
 const CENTER = 170;
+/** The ring around the record: four quarters, one lit for each beat. */
+const QUARTERS = [
+  "M184.5 4.6A166 166 0 0 1 335.4 155.5",
+  "M335.4 184.5A166 166 0 0 1 184.5 335.4",
+  "M155.5 335.4A166 166 0 0 1 4.6 184.5",
+  "M4.6 155.5A166 166 0 0 1 155.5 4.6",
+];
+
+/** "124,3" into "124" and ",3"; a whole number keeps no tenth. */
+function splitTenth(value: string): [string, string] {
+  const match = /^(.*?)([.,]\d)?$/.exec(value);
+  return [match?.[1] ?? value, match?.[2] ?? ""];
+}
 
 function clock(seconds: number): string {
   const whole = Math.max(0, Math.floor(seconds));
@@ -54,6 +66,7 @@ export function Deck(props: Props) {
   const pitch = usePlayer(player, (s) => s.decks[index].pitch);
   const range = usePlayer(player, (s) => s.decks[index].range);
   const otherLoaded = usePlayer(player, (s) => s.decks[index === 0 ? 1 : 0].trackId !== null);
+  const gridBpm = usePlayer(player, (s) => s.decks[index].grid?.bpm ?? null);
   // Whole seconds are enough for what the screen reader says, and redraw a lot less often.
   const second = usePlayer(player, (s) => Math.floor(s.decks[index].position));
   const length = usePlayer(player, (s) => s.decks[index].length);
@@ -69,15 +82,14 @@ export function Deck(props: Props) {
   const mode = track.key ? parseKey(track.key)?.mode : null;
   const time = clock(second);
   const total = length ? clock(length) : "–:––";
-  // With the tempo moved, a tenth of a BPM tells two decks apart that whole ones would not.
-  const playedBpm = track.bpm === null ? null : track.bpm * (1 + pitch);
-  const bpm =
-    playedBpm === null
-      ? "–"
-      : pitch === 0
-        ? t.number(roundBpm(playedBpm))
-        : t.number(Math.round(playedBpm * 10) / 10);
-  const pitchText = `${pitch > 0 ? "+" : pitch < 0 ? "−" : "±"}${t.number(Math.abs(Math.round(pitch * 1000) / 10))}%`;
+  // A tenth of a BPM tells two decks apart that whole ones would not; ",0" is left out.
+  const ownBpm = gridBpm ?? track.bpm;
+  const playedBpm = ownBpm === null ? null : Math.round(ownBpm * (1 + pitch) * 10) / 10;
+  const bpm = playedBpm === null ? "–" : t.number(playedBpm);
+  const [whole, tenth] = splitTenth(bpm);
+  const pitchTenths = Math.round(pitch * 1000) / 10;
+  const pitchText =
+    pitchTenths === 0 ? "0%" : `${pitchTenths > 0 ? "+" : "−"}${t.number(Math.abs(pitchTenths))}%`;
   const rangeText = range === 1 ? t.deck.wide : `±${Math.round(range * 100)}%`;
 
   return (
@@ -109,6 +121,17 @@ export function Deck(props: Props) {
             onKeyDown={(event) => deck.key(event)}
             data-grabbed={grabbed || undefined}
           >
+            {/* Static around the turning record: one quarter lights up on each beat. */}
+            <g className="beat-ring" aria-hidden="true">
+              {QUARTERS.map((d, k) => (
+                <path
+                  key={d}
+                  d={d}
+                  className={k === 0 ? "beat-quarter first" : "beat-quarter"}
+                  style={{ "--on": `var(--k${n}-${k}, 0)` } as CSSProperties}
+                />
+              ))}
+            </g>
             <g ref={(node) => deck.attachPlatter(node)}>
               <circle cx={CENTER} cy={CENTER} r={160} className="platter-vinyl" />
               {GROOVES.map((r) => (
@@ -123,12 +146,23 @@ export function Deck(props: Props) {
               />
               <rect x={167} y={16} width={6} height={40} rx={3} className="platter-marker" />
             </g>
-            <text x={CENTER} y={166} className="platter-key" aria-hidden="true">
-              {track.key ?? "–"}
-            </text>
-            <text x={CENTER} y={188} className="platter-bpm" aria-hidden="true">
-              {bpm} BPM
-            </text>
+            {/* The whole BPM stays put while the tenth beside it comes and goes. */}
+            <g className="platter-tempo" aria-hidden="true">
+              <text x={192} y={174} className="platter-bpm" textAnchor="end">
+                {whole}
+              </text>
+              <text x={192} y={174} className="platter-tenth" textAnchor="start">
+                {tenth}
+              </text>
+              <text
+                x={CENTER}
+                y={196}
+                className="platter-pitch"
+                data-moved={pitchTenths !== 0 || undefined}
+              >
+                {pitchText}
+              </text>
+            </g>
           </svg>
         </div>
         <div className="deck-cover" ref={coverRef}>
@@ -155,6 +189,11 @@ export function Deck(props: Props) {
           </span>
           <span className="deck-meta">
             <GenreBadge genre={track.genre} />
+            {track.key && (
+              <span className="key-pill" data-mode={mode ?? undefined}>
+                {track.key}
+              </span>
+            )}
             {(error || noSound) && (
               <span
                 className="deck-note"
@@ -166,6 +205,29 @@ export function Deck(props: Props) {
             )}
           </span>
         </div>
+        {/* A touch on the jog's side: the beat a little back or forward, to line it up. */}
+        <span className="nudge" role="group" aria-label={t.deck.nudgeOf(n)}>
+          <button
+            type="button"
+            aria-label={t.deck.nudgeBack(n)}
+            title={t.deck.nudgeBack(n)}
+            onClick={() => deck.nudgeBeat(-1)}
+          >
+            <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
+              <path d="M10 3 5 8l5 5" />
+            </svg>
+          </button>
+          <button
+            type="button"
+            aria-label={t.deck.nudgeForward(n)}
+            title={t.deck.nudgeForward(n)}
+            onClick={() => deck.nudgeBeat(1)}
+          >
+            <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
+              <path d="m6 3 5 5-5 5" />
+            </svg>
+          </button>
+        </span>
       </div>
 
       <p id={hintId} className="visually-hidden">

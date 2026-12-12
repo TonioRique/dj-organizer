@@ -394,21 +394,126 @@ summary:focus-visible,
   fill: var(--butter-200);
 }
 
-.platter-key,
-.platter-bpm {
-  text-anchor: middle;
+/* The tempo in the middle of the record: the BPM large, its tenth smaller, the pitch under. */
+.platter-tempo {
   fill: var(--ink);
   pointer-events: none;
+  font-variant-numeric: tabular-nums;
 }
 
-.platter-key {
+.platter-bpm,
+.platter-tenth {
   font-family: var(--display);
-  font-size: 22px;
   font-weight: 800;
 }
 
+/* Small enough that "128,5" fits on the label: Syne's digits are wide. */
 .platter-bpm {
+  font-size: 24px;
+}
+
+.platter-tenth {
+  font-size: 15px;
+}
+
+.platter-pitch {
+  text-anchor: middle;
   font-size: 12px;
+  font-weight: 700;
+  fill: var(--ink-soft);
+}
+
+.platter-pitch[data-moved] {
+  fill: var(--tomato-700);
+}
+
+/* The ring around the record: a quarter lights on each beat, the first one wider. Both
+   rings turn green while the two decks play in phase. */
+.deck[data-deck="1"] {
+  --deck-color: var(--tomato);
+}
+
+.deck[data-deck="2"] {
+  --deck-color: var(--lavender-700);
+}
+
+.beat-quarter {
+  fill: none;
+  stroke: var(--deck-color);
+  stroke-width: 7;
+  stroke-linecap: round;
+  opacity: calc(0.16 + var(--on, 0) * (0.5 + 0.5 * var(--pulse, 0)));
+}
+
+.beat-quarter.first {
+  stroke-width: 13;
+}
+
+.deck[data-deck="1"] .beat-quarter {
+  --pulse: var(--p1, 0);
+}
+
+.deck[data-deck="2"] .beat-quarter {
+  --pulse: var(--p2, 0);
+}
+
+.stage[data-phase="in"] .beat-quarter {
+  stroke: #3fd97f;
+}
+
+/* The cover breathes with the beat, just a little. */
+.deck[data-deck="1"] .deck-cover {
+  transform: scale(calc(1 + var(--p1, 0) * 0.025));
+  transform-origin: 50% 55%;
+}
+
+.deck[data-deck="2"] .deck-cover {
+  transform: scale(calc(1 + var(--p2, 0) * 0.025));
+  transform-origin: 50% 55%;
+}
+
+/* The jog's side, as two small buttons: the beat a touch back or forward. */
+.nudge {
+  flex: none;
+  display: inline-flex;
+  border-radius: 10px;
+  overflow: hidden;
+  background: var(--ink);
+}
+
+.nudge button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  min-height: 40px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--butter-50, #fff6d6);
+  cursor: pointer;
+}
+
+.nudge button + button {
+  box-shadow: inset 1px 0 0 var(--ink-soft);
+}
+
+.nudge button:active {
+  background: #3fd97f;
+  color: var(--ink);
+}
+
+.nudge button:focus-visible {
+  outline: 3px solid var(--lavender-700);
+  outline-offset: -3px;
+}
+
+.nudge svg path {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 
 .cover {
@@ -830,6 +935,179 @@ summary:focus-visible,
 
 .crossfader {
   display: block;
+}
+
+/* Above the crossfader, without moving it: where deck 2's beat is against deck 1's. */
+.phase-view {
+  all: unset;
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  cursor: pointer;
+}
+
+.phase-view:focus-visible {
+  outline: 3px solid var(--lavender-700);
+  outline-offset: 2px;
+  border-radius: 10px;
+}
+
+.phase-bar {
+  position: relative;
+  display: block;
+  height: 18px;
+  border-radius: 9px;
+  background: var(--lavender-100);
+}
+
+.phase-zone {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: calc(50% - var(--zone, 4%));
+  width: calc(var(--zone, 4%) * 2);
+  background: #c9f5da;
+}
+
+.phase-mid {
+  position: absolute;
+  left: 50%;
+  top: -3px;
+  bottom: -3px;
+  width: 2px;
+  margin-left: -1px;
+  background: var(--ink);
+}
+
+.phase-dot {
+  position: absolute;
+  top: 50%;
+  left: calc(50% + var(--off, 0) * 100%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 14px;
+  height: 14px;
+  margin: -7px 0 0 -7px;
+  border-radius: 50%;
+  background: var(--ink);
+  box-shadow: 0 0 0 2px var(--white);
+}
+
+.phase-dot svg {
+  display: none;
+}
+
+.phase-dot path {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 2.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.stage[data-phase="in"] .phase-dot {
+  width: 22px;
+  height: 22px;
+  margin: -11px 0 0 -11px;
+  background: #3fd97f;
+}
+
+.stage[data-phase="in"] .phase-dot svg {
+  display: block;
+}
+
+.stage[data-phase="none"] .phase-dot {
+  display: none;
+}
+
+/* The pulses of both decks, falling side by side through the line of now. */
+.phase-lanes {
+  display: flex;
+  gap: 6px;
+}
+
+.phase-lane {
+  position: relative;
+  flex: 1;
+  height: 150px;
+  overflow: hidden;
+  border-radius: 10px;
+  background: var(--ink);
+}
+
+.phase-lane[data-lane="1"] {
+  --lane: #ff8a5c;
+  --lane-beat: var(--bb1, 0);
+}
+
+.phase-lane[data-lane="2"] {
+  --lane: #a993ee;
+  --lane-beat: var(--bb2, 0);
+}
+
+.phase-marks {
+  position: absolute;
+  inset: 0;
+  transform: translateY(calc(var(--lane-beat) * 28px));
+}
+
+.phase-marks i {
+  position: absolute;
+  left: 6px;
+  right: 6px;
+  height: 5px;
+  margin-top: -2px;
+  border-radius: 3px;
+  background: var(--lane);
+  opacity: 0.75;
+}
+
+.stage[data-phase="none"] .phase-marks {
+  opacity: 0.15;
+}
+
+.phase-now {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50%;
+  height: 2px;
+  margin-top: -1px;
+  background: #fff6d6;
+}
+
+.stage[data-phase="in"] .phase-now {
+  height: 4px;
+  margin-top: -2px;
+  background: #3fd97f;
+}
+
+.phase-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  margin: 0 auto;
+  border-radius: 50%;
+  background: var(--lavender-100);
+  opacity: 0.8;
+}
+
+.phase-view:hover .phase-icon {
+  opacity: 1;
+}
+
+.phase-icon path {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+
+.phase-icon circle {
+  fill: var(--ink);
 }
 
 .crossfader-track {

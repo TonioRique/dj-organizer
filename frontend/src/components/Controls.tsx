@@ -198,10 +198,6 @@ export function TempoFader({
         <label htmlFor={id}>{name}</label>
       </div>
       <div className="tempo-side">
-        {/* The slider already says it to screen readers. */}
-        <span className="tempo-pitch" aria-hidden="true">
-          {pitch}
-        </span>
         <span className="tempo-range" aria-hidden="true">
           {range}
         </span>
