@@ -151,6 +151,33 @@ summary:focus-visible,
   cursor: pointer;
 }
 
+/* The controller: outlined until one is connected, then lit like the sound button. */
+.controller {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 16px 0 14px;
+  border: 1.5px solid var(--ink);
+  border-radius: 999px;
+  background: var(--white);
+  color: var(--ink);
+  font-size: 15px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.controller[aria-pressed="true"] {
+  background: var(--ink);
+  color: #3fd97f;
+}
+
+.controller-note {
+  max-width: 260px;
+  font-size: 12px;
+  color: var(--tomato-700);
+}
+
 .volume {
   display: inline-flex;
   align-items: center;
@@ -718,6 +745,69 @@ summary:focus-visible,
   border-radius: 4px;
   background: var(--tomato);
   box-shadow: inset 3px 0 0 var(--butter-200);
+}
+
+/* The tempo fader, as on a CDJ: turned the other way from the volume, so down is faster. */
+.tempo {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding-left: clamp(6px, 2cqi, 10px);
+  border-left: 1px solid var(--lavender-200);
+}
+
+.tempo-track::after {
+  /* The middle, where the record plays at its own tempo. */
+  content: "";
+  position: absolute;
+  left: 4px;
+  right: 4px;
+  top: 50%;
+  height: 1px;
+  background: var(--lavender-200);
+}
+
+.fader .tempo-track input {
+  transform: translate(-50%, -50%) rotate(90deg);
+}
+
+.tempo-side {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  min-width: 48px;
+  font-size: 11px;
+  color: var(--ink-soft);
+}
+
+.tempo-pitch {
+  font-weight: 700;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.sync-button {
+  padding: 3px 8px;
+  border: 1.5px solid var(--ink);
+  border-radius: 6px;
+  background: var(--white);
+  color: var(--ink);
+  font: inherit;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+
+.sync-button:hover {
+  background: var(--butter-200);
+}
+
+.sync-button:focus-visible {
+  outline: 3px solid var(--lavender-700);
+  outline-offset: 2px;
 }
 
 /* ---- The mixer between the decks ---- */
@@ -1501,6 +1591,15 @@ progress::-moz-progress-bar {
 
 .tracks tr[data-loaded] td:first-child {
   box-shadow: inset 3px 0 0 var(--tomato);
+}
+
+/* The row the controller's BROWSE knob is on: LOAD puts it on a deck. */
+.tracks tr[data-cursor] td {
+  background: var(--lavender-50);
+}
+
+.tracks tr[data-cursor] td:first-child {
+  box-shadow: inset 3px 0 0 var(--lavender-700);
 }
 
 .sort {

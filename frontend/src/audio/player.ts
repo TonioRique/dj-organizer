@@ -29,6 +29,33 @@ const PREVIEW_AT = 0.35;
 
 export type DeckIndex = 0 | 1;
 
+/**
+ * How far the tempo fader reaches either way, as on a CDJ: ±6%, ±8%, ±16% or wide, which
+ * goes from a standstill to twice as fast.
+ */
+export const TEMPO_RANGES = [0.06, 0.08, 0.16, 1] as const;
+export type TempoRange = (typeof TEMPO_RANGES)[number];
+
+/** Ticks in one turn of the controller's jog wheel, the same as the turn of the record here. */
+export const JOG_TICKS = 720;
+
+/** The range after this one, back to the first after wide. */
+export function nextRange(range: TempoRange): TempoRange {
+  return TEMPO_RANGES[(TEMPO_RANGES.indexOf(range) + 1) % TEMPO_RANGES.length]!;
+}
+
+/**
+ * The pitch that brings a track at `own` BPM to `target`. Half and double time count as the
+ * same tempo: 70 follows 140 at its own speed. The pitch stays within the range.
+ */
+export function syncPitch(own: number, target: number, range: TempoRange): number {
+  const ratios = [target / 2, target, target * 2].map((bpm) => bpm / own);
+  const ratio = ratios.reduce((best, r) =>
+    Math.abs(Math.log(r)) < Math.abs(Math.log(best)) ? r : best,
+  );
+  return clamp(ratio - 1, -range, range);
+}
+
 /** The three bands of a deck's equalizer, bass first. */
 export type Band = 0 | 1 | 2;
 
@@ -49,6 +76,9 @@ export type DeckState = {
   filter: number;
   /** The channel fader, 0 to 1. */
   fader: number;
+  /** How much faster (or, below 0, slower) than the record's own tempo: 0.02 is +2%. */
+  pitch: number;
+  range: TempoRange;
 };
 
 export type PlayerState = {
@@ -166,6 +196,8 @@ const EMPTY_DECK: DeckState = {
   eq: [0.5, 0.5, 0.5],
   filter: 0,
   fader: 0.8,
+  pitch: 0,
+  range: 0.06,
 };
 
 /** What a deck needs from the mixer around it. */
@@ -395,6 +427,73 @@ export class DeckPlayer {
     this.applyChannel();
   };
 
+  // ---- Tempo ----
+
+  /** The track's tempo as it plays now, with the pitch; null while unknown. */
+  tempo(): number | null {
+    const bpm = this.track?.bpm;
+    return bpm ? bpm * (1 + this.state.pitch) : null;
+  }
+
+  setPitch = (pitch: number) => {
+    const { range } = this.state;
+    this.set({ pitch: clamp(pitch, -range, range) });
+  };
+
+  /** The tempo fader, from -1 (top, slowest) to 1 (bottom, fastest), as on a CDJ. */
+  setTempoFader = (position: number) => {
+    this.setPitch(clamp(position, -1, 1) * this.state.range);
+  };
+
+  /** The next range; a pitch past the new one is brought within it. */
+  cycleRange = () => {
+    const range = nextRange(this.state.range);
+    this.set({ range, pitch: clamp(this.state.pitch, -range, range) });
+  };
+
+  /** Plays at `target` BPM, or as near as the range allows. False when a tempo is unknown. */
+  syncTo(target: number | null): boolean {
+    const bpm = this.track?.bpm;
+    if (!bpm || !target) return false;
+    this.set({ pitch: syncPitch(bpm, target, this.state.range) });
+    return true;
+  }
+
+  // ---- A controller's jog wheel ----
+
+  /** A hand on top of the wheel holds the record, as a hand on the screen does. */
+  touch = (on: boolean) => {
+    if (!this.track) return;
+    if (!on) return this.release();
+    void this.prepare();
+    Object.assign(this.motion, { grabbed: true, hand: 0, lastMove: performance.now() });
+    this.set({ grabbed: true });
+    this.run();
+  };
+
+  /** The wheel turned under the hand: the record turns with it, backwards too. */
+  scratch = (ticks: number) => {
+    const m = this.motion;
+    if (!m.grabbed) return this.bend(ticks);
+    const now = performance.now();
+    const delta = (ticks / JOG_TICKS) * 2 * Math.PI;
+    const dt = Math.max(0.004, (now - m.lastMove) / 1000);
+    m.angle += delta;
+    m.hand = approach(m.hand, delta / dt, dt, 0.018);
+    m.lastMove = now;
+  };
+
+  /** The wheel's side turned: a playing record is hurried or held back a moment. */
+  bend = (ticks: number) => {
+    if (!this.track) return;
+    const own = NOMINAL * (1 + this.state.pitch);
+    this.motion.nudge = this.state.playing
+      ? own * (1 + clamp(ticks * 0.04, -0.6, 0.6))
+      : (ticks / JOG_TICKS) * 2 * Math.PI * 25;
+    this.motion.nudgeUntil = performance.now() + 60;
+    this.run();
+  };
+
   // ---- The record under the hand ----
 
   private angleAt(event: PointerEvent | ReactPointerEvent, element: Element): number {
@@ -501,7 +600,8 @@ export class DeckPlayer {
     } else {
       // The record waits for the audio, so the sound starts from the top and not seconds in.
       const spinning = playing && this.loaded !== null;
-      m.velocity = approach(m.velocity, spinning ? NOMINAL : 0, dt, spinning ? 0.12 : 0.3);
+      const speed = NOMINAL * (1 + this.state.pitch);
+      m.velocity = approach(m.velocity, spinning ? speed : 0, dt, spinning ? 0.12 : 0.3);
       if (Math.abs(m.velocity) < 0.001) m.velocity = 0;
       m.angle += m.velocity * dt;
     }
@@ -707,6 +807,16 @@ export class Player {
     }
     return true;
   }
+
+  /** For a click that may come before any sound, such as connecting a controller. */
+  ensureSound = () => this.soundUp();
+
+  /** The deck follows the other deck's tempo. False when either tempo is unknown. */
+  sync = (index: DeckIndex): boolean => {
+    const other = this.decks[index === 0 ? 1 : 0];
+    if (!this.current.decks[index === 0 ? 1 : 0].trackId) return false;
+    return this.decks[index].syncTo(other.tempo());
+  };
 
   setVolume = (volume: number) => {
     const value = clamp(volume, 0, 1);

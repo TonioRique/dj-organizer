@@ -1,7 +1,16 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createDemoApi } from "../demo/api";
 import { sampleTracks } from "../demo/sample-library";
-import { bandGain, crossfadeGains, DUCKED, filterCutoffs, Player, PREVIEW_LEVEL } from "./player";
+import {
+  bandGain,
+  crossfadeGains,
+  DUCKED,
+  filterCutoffs,
+  nextRange,
+  Player,
+  PREVIEW_LEVEL,
+  syncPitch,
+} from "./player";
 
 const [first, second, third] = sampleTracks();
 
@@ -117,5 +126,47 @@ describe("the mixer's curves", () => {
     expect(crossfadeGains(1, true)).toEqual([0, 1]);
     expect(crossfadeGains(0.75, true)).toEqual([0.5, 1]);
     expect(crossfadeGains(1, false)).toEqual([1, 0]);
+  });
+});
+
+describe("tempo", () => {
+  it("matches the other tempo, taking half and double time as the same", () => {
+    expect(syncPitch(124, 126, 0.06)).toBeCloseTo(2 / 124);
+    expect(syncPitch(70, 140, 0.06)).toBeCloseTo(0);
+    expect(syncPitch(140, 72, 0.06)).toBeCloseTo(144 / 140 - 1);
+  });
+
+  it("stays within the range, and goes up to double speed in wide", () => {
+    expect(syncPitch(100, 128, 0.06)).toBe(0.06);
+    expect(syncPitch(100, 128, 0.16)).toBe(0.16);
+    expect(syncPitch(100, 128, 1)).toBeCloseTo(0.28);
+  });
+
+  it("goes round the ranges from ±6% to wide and back", () => {
+    expect([nextRange(0.06), nextRange(0.08), nextRange(0.16), nextRange(1)]).toEqual([
+      0.08, 0.16, 1, 0.06,
+    ]);
+  });
+
+  it("moves the pitch with the fader, keeps it within a narrower range, and syncs decks", () => {
+    const player = new Player(createDemoApi(0));
+    const [one, two] = player.decks;
+    one.load({ ...first!, bpm: 120 });
+    two.load({ ...second!, bpm: 123 }, true);
+    expect(player.getState().decks[0]).toMatchObject({ pitch: 0, range: 0.06 });
+
+    one.setTempoFader(0.5);
+    expect(player.getState().decks[0].pitch).toBeCloseTo(0.03);
+    one.cycleRange();
+    one.cycleRange();
+    one.setTempoFader(1);
+    expect(player.getState().decks[0]).toMatchObject({ pitch: 0.16, range: 0.16 });
+    one.cycleRange();
+    one.cycleRange();
+    expect(player.getState().decks[0]).toMatchObject({ pitch: 0.06, range: 0.06 });
+
+    expect(player.sync(1)).toBe(true);
+    expect(two.tempo()).toBeCloseTo(127.2);
+    player.dispose();
   });
 });

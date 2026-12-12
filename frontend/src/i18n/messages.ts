@@ -66,6 +66,23 @@ const en = {
       `Filter of deck ${n}: turn left to cut the highs, right to cut the lows, the middle leaves it alone`,
     volume: "Volume",
     volumeOf: (n: number) => `Volume of deck ${n}`,
+    tempo: "Tempo",
+    tempoOf: (n: number, pitch: string, range: string) =>
+      `Tempo of deck ${n}: ${pitch}, range ${range}. Down plays faster.`,
+    sync: "Sync",
+    syncOf: (n: number) =>
+      `Sync deck ${n} to the other deck's tempo. Double click to change the tempo range.`,
+    wide: "Wide",
+    cannotSync: "No BPM to sync",
+  },
+
+  controller: {
+    connect: "Controller",
+    connectLabel: "Connect a MIDI controller, such as a DDJ-FLX4",
+    connected: (name: string) => `${name} connected`,
+    none: "No controller found. Plug it in, close rekordbox and try again.",
+    denied: "The browser did not allow MIDI.",
+    unsupported: "This browser has no MIDI. Use Chrome or Edge.",
   },
 
   mixer: {
@@ -359,6 +376,23 @@ const pt: Messages = {
       `Filtro do deck ${n}: para a esquerda corta os agudos, para a direita corta os graves, no meio não mexe`,
     volume: "Volume",
     volumeOf: (n) => `Volume do deck ${n}`,
+    tempo: "Tempo",
+    tempoOf: (n, pitch, range) =>
+      `Tempo do deck ${n}: ${pitch}, alcance ${range}. Para baixo toca mais rápido.`,
+    sync: "Sync",
+    syncOf: (n) =>
+      `Sincroniza o deck ${n} com o tempo do outro deck. Clique duas vezes para mudar o alcance do tempo.`,
+    wide: "Wide",
+    cannotSync: "Sem BPM para sincronizar",
+  },
+
+  controller: {
+    connect: "Controladora",
+    connectLabel: "Conectar uma controladora MIDI, como a DDJ-FLX4",
+    connected: (name) => `${name} conectada`,
+    none: "Nenhuma controladora encontrada. Conecte, feche o rekordbox e tente de novo.",
+    denied: "O navegador não permitiu o MIDI.",
+    unsupported: "Este navegador não tem MIDI. Use o Chrome ou o Edge.",
   },
 
   mixer: {

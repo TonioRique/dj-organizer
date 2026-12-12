@@ -4,7 +4,7 @@ import { useI18n } from "../i18n/I18n";
 import { musicalName, parseKey } from "../lib/camelot";
 import { roundBpm } from "../lib/library";
 import type { Api, Track } from "../lib/types";
-import { Fader, Knob, PlayButton } from "./Controls";
+import { Fader, Knob, PlayButton, TempoFader } from "./Controls";
 import { Cover } from "./Cover";
 import { GenreBadge } from "./GenreBadge";
 
@@ -51,6 +51,9 @@ export function Deck(props: Props) {
   const eq = usePlayer(player, (s) => s.decks[index].eq);
   const filter = usePlayer(player, (s) => s.decks[index].filter);
   const fader = usePlayer(player, (s) => s.decks[index].fader);
+  const pitch = usePlayer(player, (s) => s.decks[index].pitch);
+  const range = usePlayer(player, (s) => s.decks[index].range);
+  const otherLoaded = usePlayer(player, (s) => s.decks[index === 0 ? 1 : 0].trackId !== null);
   // Whole seconds are enough for what the screen reader says, and redraw a lot less often.
   const second = usePlayer(player, (s) => Math.floor(s.decks[index].position));
   const length = usePlayer(player, (s) => s.decks[index].length);
@@ -66,7 +69,16 @@ export function Deck(props: Props) {
   const mode = track.key ? parseKey(track.key)?.mode : null;
   const time = clock(second);
   const total = length ? clock(length) : "–:––";
-  const bpm = track.bpm === null ? "–" : t.number(roundBpm(track.bpm));
+  // With the tempo moved, a tenth of a BPM tells two decks apart that whole ones would not.
+  const playedBpm = track.bpm === null ? null : track.bpm * (1 + pitch);
+  const bpm =
+    playedBpm === null
+      ? "–"
+      : pitch === 0
+        ? t.number(roundBpm(playedBpm))
+        : t.number(Math.round(playedBpm * 10) / 10);
+  const pitchText = `${pitch > 0 ? "+" : pitch < 0 ? "−" : "±"}${t.number(Math.abs(Math.round(pitch * 1000) / 10))}%`;
+  const rangeText = range === 1 ? t.deck.wide : `±${Math.round(range * 100)}%`;
 
   return (
     <section
@@ -186,6 +198,19 @@ export function Deck(props: Props) {
           label={t.deck.volumeOf(n)}
           value={fader}
           onChange={(value) => deck.setFader(value)}
+        />
+        <TempoFader
+          name={t.deck.tempo}
+          label={t.deck.tempoOf(n, pitchText, rangeText)}
+          position={pitch / range}
+          pitch={pitchText}
+          range={rangeText}
+          syncName={t.deck.sync}
+          syncLabel={otherLoaded && track.bpm !== null ? t.deck.syncOf(n) : t.deck.cannotSync}
+          canSync={true}
+          onChange={(value) => deck.setTempoFader(value)}
+          onSync={() => player.sync(index)}
+          onRange={() => deck.cycleRange()}
         />
       </div>
     </section>
