@@ -7,6 +7,7 @@ import { OrganizeDialog } from "./components/OrganizeDialog";
 import { Stage } from "./components/Stage";
 import { UNKNOWN_GENRE } from "./lib/genres";
 import { useLibrary } from "./hooks/useLibrary";
+import { Controller, useController } from "./midi/controller";
 import { useI18n } from "./i18n/I18n";
 import { fileProblemText } from "./i18n/text";
 import type { Language } from "./lib/camelot";
@@ -37,6 +38,10 @@ export function App({ api, footer }: Props) {
   const [player] = useState(() => new Player(api));
   const soundOn = usePlayer(player, (s) => s.soundOn);
   const volume = usePlayer(player, (s) => s.volume);
+  const [controller] = useState(() => new Controller(player));
+  const midi = useController(controller);
+  // The row the controller's BROWSE knob is on.
+  const [cursorId, setCursorId] = useState<string | null>(null);
   const [typedFolder, setTypedFolder] = useState<string | null>(null);
   const [browsing, setBrowsing] = useState(false);
   const [filters, setFilters] = useState<FilterState>(EMPTY_FILTERS);
@@ -106,6 +111,37 @@ export function App({ api, footer }: Props) {
 
   useEffect(() => player.decks[0].load(deck), [player, deck]);
   useEffect(() => player.dispose, [player]);
+  useEffect(() => controller.dispose, [controller]);
+  useEffect(() => {
+    controller.setHands({
+      browse: (steps) => {
+        if (rows.length === 0) return;
+        const at = rows.findIndex((track) => track.id === (cursorId ?? deck?.id));
+        const next = at < 0 ? 0 : Math.min(rows.length - 1, Math.max(0, at + steps));
+        setCursorId(rows[next]!.id);
+      },
+      load: (index) => {
+        const track = rows.find((row) => row.id === cursorId);
+        if (!track) return;
+        if (index === 0) load(track);
+        else {
+          player.stopPreview();
+          player.decks[1].load(track, true);
+        }
+      },
+    });
+  });
+
+  const controllerNote =
+    midi.status === "unsupported"
+      ? t.controller.unsupported
+      : midi.status === "denied"
+        ? t.controller.denied
+        : midi.status === "none"
+          ? t.controller.none
+          : midi.status === "on" && midi.name
+            ? t.controller.connected(midi.name)
+            : null;
 
   function scan(path: string) {
     void run(() => api.scan(path)).then(() => setTypedFolder(null));
@@ -180,6 +216,35 @@ export function App({ api, footer }: Props) {
               </button>
             ))}
           </div>
+          <button
+            type="button"
+            className="controller"
+            aria-pressed={midi.status === "on"}
+            aria-label={t.controller.connectLabel}
+            title={controllerNote ?? t.controller.connectLabel}
+            onClick={() => void controller.connect()}
+          >
+            <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true">
+              <rect
+                x="1.5"
+                y="4"
+                width="15"
+                height="10"
+                rx="2"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.6"
+              />
+              <circle cx="6" cy="9" r="2.2" fill="currentColor" />
+              <circle cx="12" cy="9" r="2.2" fill="currentColor" />
+            </svg>
+            {midi.status === "on" ? midi.name : t.controller.connect}
+          </button>
+          {controllerNote && midi.status !== "on" && (
+            <span className="controller-note" role="status">
+              {controllerNote}
+            </span>
+          )}
           <button
             type="button"
             className="sound"
@@ -439,6 +504,7 @@ export function App({ api, footer }: Props) {
             deck={deck}
             player={player}
             fits={fits}
+            cursor={cursorId}
             onPlay={playOn}
             onMove={(id, target, after) => {
               // Moving keeps every track, also those hidden by the filters, in its place.

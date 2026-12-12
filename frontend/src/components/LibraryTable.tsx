@@ -1,4 +1,11 @@
-import { Fragment, useState, type CSSProperties, type DragEvent, type KeyboardEvent } from "react";
+import {
+  Fragment,
+  useEffect,
+  useState,
+  type CSSProperties,
+  type DragEvent,
+  type KeyboardEvent,
+} from "react";
 import { usePlayer, type DeckIndex, type Player } from "../audio/player";
 import { useI18n } from "../i18n/I18n";
 import { genreLabel } from "../i18n/text";
@@ -26,6 +33,8 @@ type Props = {
   player: Player;
   /** In a set order: how each track follows the one above it. */
   fits: Map<string, SetStep["fits"]> | null;
+  /** The row a controller's BROWSE knob is on, ready to load. */
+  cursor?: string | null;
   onPlay: (track: Track, deck: DeckIndex) => void;
   onSort: (sort: Sort) => void;
   /** A row dragged onto another goes just before or after it: the order is then by hand. */
@@ -52,6 +61,15 @@ export function LibraryTable(props: Props) {
   const [id1, id2] = deckIds.split(" ");
   const [on1, on2] = playing.split(" ").map((value) => value === "true");
   const [editing, setEditing] = useState<string | null>(null);
+  const cursor = props.cursor ?? null;
+
+  // The knob may go past the rows in view: the row it is on comes into view.
+  useEffect(() => {
+    if (!cursor) return;
+    document
+      .querySelector(`tr[data-cursor]`)
+      ?.scrollIntoView?.({ block: "nearest", behavior: "smooth" });
+  }, [cursor]);
   // Where a dragged row would go: before or after this one.
   const [dropAt, setDropAt] = useState<{ id: string; after: boolean } | null>(null);
 
@@ -166,6 +184,7 @@ export function LibraryTable(props: Props) {
               <Fragment key={track.id}>
                 <tr
                   data-loaded={loaded || undefined}
+                  data-cursor={track.id === cursor || undefined}
                   data-fits={fits?.get(track.id)}
                   data-drop={
                     dropAt?.id === track.id ? (dropAt.after ? "after" : "before") : undefined
