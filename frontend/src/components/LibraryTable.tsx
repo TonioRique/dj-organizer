@@ -1,4 +1,4 @@
-import { Fragment, useState, type CSSProperties, type DragEvent } from "react";
+import { Fragment, useState, type CSSProperties, type DragEvent, type KeyboardEvent } from "react";
 import { usePlayer, type DeckIndex, type Player } from "../audio/player";
 import { useI18n } from "../i18n/I18n";
 import { genreLabel } from "../i18n/text";
@@ -28,6 +28,8 @@ type Props = {
   fits: Map<string, SetStep["fits"]> | null;
   onPlay: (track: Track, deck: DeckIndex) => void;
   onSort: (sort: Sort) => void;
+  /** A row dragged onto another goes just before or after it: the order is then by hand. */
+  onMove: (id: string, target: string, after: boolean) => void;
   onLoad: (track: Track) => void;
   onEdit: (id: string, changes: TrackChanges) => void;
   onClearFilters: () => void;
@@ -50,12 +52,43 @@ export function LibraryTable(props: Props) {
   const [id1, id2] = deckIds.split(" ");
   const [on1, on2] = playing.split(" ").map((value) => value === "true");
   const [editing, setEditing] = useState<string | null>(null);
+  // Where a dragged row would go: before or after this one.
+  const [dropAt, setDropAt] = useState<{ id: string; after: boolean } | null>(null);
+
+  function rowOver(event: DragEvent<HTMLTableRowElement>, id: string) {
+    if (!event.dataTransfer.types.includes(TRACK_DRAG)) return;
+    event.preventDefault();
+    event.dataTransfer.dropEffect = "move";
+    const { top, height } = event.currentTarget.getBoundingClientRect();
+    const after = event.clientY > top + height / 2;
+    if (dropAt?.id !== id || dropAt.after !== after) setDropAt({ id, after });
+  }
+
+  function rowDrop(event: DragEvent<HTMLTableRowElement>, id: string) {
+    event.preventDefault();
+    const dragged = event.dataTransfer.getData(TRACK_DRAG);
+    const after = dropAt?.id === id ? dropAt.after : false;
+    setDropAt(null);
+    if (dragged && dragged !== id) props.onMove(dragged, id, after);
+  }
+
+  /** Alt and an arrow move the track one place, for those who do not drag. */
+  function moveByKey(event: KeyboardEvent<HTMLButtonElement>, index: number) {
+    if (!event.altKey || (event.key !== "ArrowUp" && event.key !== "ArrowDown")) return;
+    const target = tracks[event.key === "ArrowUp" ? index - 1 : index + 1];
+    if (!target) return;
+    event.preventDefault();
+    props.onMove(tracks[index]!.id, target.id, event.key === "ArrowDown");
+    const button = event.currentTarget;
+    requestAnimationFrame(() => button.focus());
+  }
 
   // Any row can be dragged to a deck, like a suggestion.
   function dragTrack(event: DragEvent<HTMLButtonElement>, track: Track) {
     player.stopPreview();
     event.dataTransfer.setData(TRACK_DRAG, track.id);
-    event.dataTransfer.effectAllowed = "copy";
+    // Copy onto a deck, move within the list.
+    event.dataTransfer.effectAllowed = "copyMove";
     const cover = event.currentTarget.querySelector(".cover");
     if (cover && typeof event.dataTransfer.setDragImage === "function") {
       event.dataTransfer.setDragImage(cover, 22, 22);
@@ -124,14 +157,27 @@ export function LibraryTable(props: Props) {
           </tr>
         </thead>
         <tbody>
-          {tracks.map((track) => {
+          {tracks.map((track, index) => {
             const loaded = track.id === deck?.id;
             const open = track.id === editing;
             const mixes =
               !loaded && deck?.key && track.key ? isCompatible(deck.key, track.key) : false;
             return (
               <Fragment key={track.id}>
-                <tr data-loaded={loaded || undefined} data-fits={fits?.get(track.id)}>
+                <tr
+                  data-loaded={loaded || undefined}
+                  data-fits={fits?.get(track.id)}
+                  data-drop={
+                    dropAt?.id === track.id ? (dropAt.after ? "after" : "before") : undefined
+                  }
+                  onDragOver={(event) => rowOver(event, track.id)}
+                  onDragLeave={(event) => {
+                    if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
+                      setDropAt((at) => (at?.id === track.id ? null : at));
+                    }
+                  }}
+                  onDrop={(event) => rowDrop(event, track.id)}
+                >
                   <td className="col-play">
                     <span className="row-play">
                       {([0, 1] as const).map((index) => {
@@ -172,6 +218,9 @@ export function LibraryTable(props: Props) {
                       onClick={() => onLoad(track)}
                       draggable
                       onDragStart={(event) => dragTrack(event, track)}
+                      onDragEnd={() => setDropAt(null)}
+                      onKeyDown={(event) => moveByKey(event, index)}
+                      aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown"
                     >
                       <Cover api={api} track={track} />
                       <span className="track-text">

@@ -18,6 +18,8 @@ import {
   seededRandom,
   setOrder,
   sortTracks,
+  fitsAlong,
+  moveId,
   startTrack,
   type Filters as FilterState,
   type Sort,
@@ -42,6 +44,8 @@ export function App({ api, footer }: Props) {
   const [deckId, setDeckId] = useState<string | null>(null);
   // A set order: the seed keeps it the same until "Another set", even when filters change.
   const [setPlan, setSetPlan] = useState<{ seed: number; startId: string | null } | null>(null);
+  // An order arranged by hand, by dragging rows: it starts from the order shown then.
+  const [manual, setManual] = useState<string[] | null>(null);
   const [dialog, setDialog] = useState<"organize" | "export" | null>(null);
 
   const { tracks, root } = library;
@@ -57,14 +61,25 @@ export function App({ api, footer }: Props) {
       ),
     [filtered, setPlan],
   );
-  const rows = useMemo(
-    () => (steps ? steps.map((step) => step.track) : sortTracks(filtered, sort)),
-    [steps, filtered, sort],
-  );
-  const fits = useMemo(
-    () => (steps ? new Map(steps.slice(1).map((step) => [step.track.id, step.fits])) : null),
-    [steps],
-  );
+  const rows = useMemo(() => {
+    if (manual) {
+      // Tracks the hand order does not know yet (a new scan, a cleared filter) come last.
+      const place = new Map(manual.map((id, i) => [id, i]));
+      const known = filtered.filter((track) => place.has(track.id));
+      known.sort((a, b) => place.get(a.id)! - place.get(b.id)!);
+      return [
+        ...known,
+        ...sortTracks(
+          filtered.filter((track) => !place.has(track.id)),
+          sort,
+        ),
+      ];
+    }
+    return steps ? steps.map((step) => step.track) : sortTracks(filtered, sort);
+  }, [manual, steps, filtered, sort]);
+  // In a set, or an order made by hand, each track shows how it follows the one before.
+  const arranged = manual !== null || setPlan !== null;
+  const fits = useMemo(() => (arranged ? fitsAlong(rows) : null), [arranged, rows]);
   const genres = useMemo(() => genresOf(tracks), [tracks]);
   const knownGenres = useMemo(
     () => [...new Set([...genres, ...library.genres])].sort((a, b) => a.localeCompare(b)),
@@ -116,6 +131,7 @@ export function App({ api, footer }: Props) {
 
   /** A new set order, starting from the track the suggestions follow. */
   function newSet() {
+    setManual(null);
     const { reference, decks } = player.getState();
     setSetPlan({
       seed: Math.floor(Math.random() * 2 ** 32),
@@ -381,7 +397,7 @@ export function App({ api, footer }: Props) {
             <button
               type="button"
               className="button button-outline"
-              aria-pressed={setPlan !== null}
+              aria-pressed={arranged}
               onClick={newSet}
             >
               <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
@@ -394,10 +410,17 @@ export function App({ api, footer }: Props) {
                   strokeLinejoin="round"
                 />
               </svg>
-              {setPlan ? t.set.again : t.set.order}
+              {arranged ? t.set.again : t.set.order}
             </button>
-            {setPlan && (
-              <button type="button" className="link-button" onClick={() => setSetPlan(null)}>
+            {arranged && (
+              <button
+                type="button"
+                className="link-button"
+                onClick={() => {
+                  setSetPlan(null);
+                  setManual(null);
+                }}
+              >
                 {t.set.columns}
               </button>
             )}
@@ -412,12 +435,22 @@ export function App({ api, footer }: Props) {
             api={api}
             tracks={rows}
             genres={knownGenres}
-            sort={setPlan ? null : sort}
+            sort={arranged ? null : sort}
             deck={deck}
             player={player}
             fits={fits}
             onPlay={playOn}
+            onMove={(id, target, after) => {
+              // Moving keeps every track, also those hidden by the filters, in its place.
+              const order = manual ?? rows.map((track) => track.id);
+              const all = [
+                ...order,
+                ...tracks.map((tr) => tr.id).filter((x) => !order.includes(x)),
+              ];
+              setManual(moveId(all, id, target, after));
+            }}
             onSort={(next) => {
+              setManual(null);
               setSetPlan(null);
               setSort(next);
             }}

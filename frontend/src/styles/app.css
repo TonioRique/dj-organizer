@@ -2025,6 +2025,27 @@ progress::-moz-progress-bar {
   margin-right: 6px;
 }
 
+/* Where a dragged row will land: a line above or below the row. */
+.tracks tr[data-drop="before"] td {
+  box-shadow: inset 0 3px 0 var(--tomato);
+}
+
+.tracks tr[data-drop="after"] td {
+  box-shadow: inset 0 -3px 0 var(--tomato);
+}
+
+.tracks tr[data-loaded][data-drop="before"] td:first-child {
+  box-shadow:
+    inset 3px 0 0 var(--tomato),
+    inset 0 3px 0 var(--tomato);
+}
+
+.tracks tr[data-loaded][data-drop="after"] td:first-child {
+  box-shadow:
+    inset 3px 0 0 var(--tomato),
+    inset 0 -3px 0 var(--tomato);
+}
+
 .set-mark {
   margin-right: 6px;
   font-weight: 800;

@@ -253,6 +253,46 @@ describe("deck", () => {
     expect(deck(2).getByRole("heading", { level: 2 })).toHaveTextContent("Low Orbit");
   });
 
+  it("reorders the library by dragging a row onto another, or with Alt and an arrow", async () => {
+    const user = await open();
+    const titles = () =>
+      screen
+        .getAllByRole("button", { name: /^Load .* on the deck$/ })
+        .map((row) => row.getAttribute("aria-label")!.replace(/^Load | on the deck$/g, ""));
+    const before = titles();
+    const [first, second, third] = before;
+    const data: Record<string, string> = {};
+    const dataTransfer = {
+      setData: (type: string, value: string) => (data[type] = value),
+      getData: (type: string) => data[type] ?? "",
+      get types() {
+        return Object.keys(data);
+      },
+      effectAllowed: "",
+      dropEffect: "",
+    };
+    // The third row dropped on the top half of the first one goes before it.
+    fireEvent.dragStart(button(`Load ${third} on the deck`), { dataTransfer });
+    const target = button(`Load ${first} on the deck`).closest("tr")!;
+    fireEvent.dragOver(target, { dataTransfer, clientY: -1000 });
+    expect(target).toHaveAttribute("data-drop", "before");
+    fireEvent.drop(target, { dataTransfer });
+    expect(titles().slice(0, 3)).toEqual([third, first, second]);
+    expect(titles()).toHaveLength(before.length);
+    // The order is now by hand: "Back to the columns" undoes it.
+    expect(screen.getByRole("button", { name: "Another set" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+
+    button(`Load ${first} on the deck`).focus();
+    await user.keyboard("{Alt>}{ArrowDown}{/Alt}");
+    expect(titles().slice(0, 3)).toEqual([third, second, first]);
+
+    await user.click(screen.getByRole("button", { name: "Back to the columns" }));
+    expect(titles()).toEqual(before);
+  });
+
   it("shows the genre in its own colour", async () => {
     const user = await open();
     await user.click(button("Load Low Orbit on the deck"));

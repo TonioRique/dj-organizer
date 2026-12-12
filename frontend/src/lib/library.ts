@@ -302,6 +302,26 @@ export function suggestionsFor(tracks: Track[], deck: Track | null): Suggestion[
   return [...list.slice(0, room - 1), ofGenre];
 }
 
+/** How each track follows the one before it, in the order shown: the first has no mark. */
+export function fitsAlong(tracks: Track[]): Map<string, SetStep["fits"]> {
+  const fits = new Map<string, SetStep["fits"]>();
+  tracks.slice(1).forEach((track, i) => {
+    const match = matchBetween(tracks[i]!, track);
+    fits.set(track.id, !match ? "break" : match.near ? "near" : "clean");
+  });
+  return fits;
+}
+
+/** The ids with `id` moved just before or just after `target`. */
+export function moveId(ids: string[], id: string, target: string, after: boolean): string[] {
+  if (id === target) return ids;
+  const rest = ids.filter((each) => each !== id);
+  const at = rest.indexOf(target);
+  if (at === -1) return ids;
+  rest.splice(after ? at + 1 : at, 0, id);
+  return rest;
+}
+
 /** A track in a set order, and whether it mixes with the one before it. */
 export type SetStep = { track: Track; fits: "clean" | "near" | "break" };
 

@@ -7,6 +7,8 @@ import {
   filterTracks,
   seededRandom,
   setOrder,
+  fitsAlong,
+  moveId,
   startTrack,
   sortTracks,
   suggestionsFor,
@@ -178,6 +180,34 @@ describe("suggestionsFor", () => {
       { ...make("neighbour, same genre", "9A", 126, 7), genre: "Afro House" },
     ];
     expect(suggestionsFor(library, house)[0]!.track.id).toBe("neighbour, same genre");
+  });
+});
+
+describe("moveId", () => {
+  it("puts the id just before or after the target, and leaves the rest in order", () => {
+    expect(moveId(["a", "b", "c", "d"], "d", "b", false)).toEqual(["a", "d", "b", "c"]);
+    expect(moveId(["a", "b", "c", "d"], "a", "c", true)).toEqual(["b", "c", "a", "d"]);
+    expect(moveId(["a", "b"], "a", "a", true)).toEqual(["a", "b"]);
+    expect(moveId(["a", "b"], "a", "x", true)).toEqual(["a", "b"]);
+  });
+});
+
+describe("fitsAlong", () => {
+  const make = (id: string, key: string | null, bpm: number | null) =>
+    ({ ...tracks[0]!, id, title: id, key, bpm }) as Track;
+
+  it("marks how each track follows the one before it", () => {
+    const fits = fitsAlong([
+      make("one", "8A", 124),
+      make("clean", "9A", 125),
+      make("near", "11A", 126),
+      make("break", "3B", 90),
+    ]);
+    expect([...fits]).toEqual([
+      ["clean", "clean"],
+      ["near", "near"],
+      ["break", "break"],
+    ]);
   });
 });
 
