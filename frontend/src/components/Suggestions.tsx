@@ -19,7 +19,6 @@ type Props = {
   track: Track | null;
   suggestions: Suggestion[];
   /** What is on deck 1 and deck 2 now. */
-  deckIds: [string | null, string | null];
   /** Below both decks: short cards in a row. */
   compact: boolean;
   /** A click: load it on the other deck than the one followed. */
@@ -39,7 +38,6 @@ export function Suggestions({
   reference,
   track: followed,
   suggestions,
-  deckIds,
   compact,
   onPick,
 }: Props) {
@@ -75,8 +73,6 @@ export function Suggestions({
   const list = (
     <ul className="suggest-list">
       {suggestions.map(({ track, move, bpmDiff, near, stretch }) => {
-        const on = deckIds.indexOf(track.id);
-        const onDeck = on === -1 ? null : on + 1;
         const minor = parseKey(track.key ?? "")?.mode === "A";
         const diff = `${bpmDiff > 0 ? "+" : bpmDiff < 0 ? "−" : ""}${t.number(
           Math.round(Math.abs(bpmDiff) * 10) / 10,
@@ -86,9 +82,8 @@ export function Suggestions({
             <button
               type="button"
               className="suggestion"
-              draggable={onDeck === null}
+              draggable
               data-preview={previewId === track.id || undefined}
-              data-on-deck={onDeck ?? undefined}
               data-near={near || undefined}
               data-stretch={stretch ? true : undefined}
               aria-label={
@@ -97,21 +92,18 @@ export function Suggestions({
                   : near
                     ? `${t.suggest.near}: `
                     : "") +
-                (onDeck !== null
-                  ? t.suggest.alreadyOn(track.title, onDeck)
-                  : t.suggest.loadTo(
-                      track.title,
-                      track.key ?? "",
-                      t.number(roundBpm(track.bpm ?? 0)),
-                      target,
-                    ))
+                t.suggest.loadTo(
+                  track.title,
+                  track.key ?? "",
+                  t.number(roundBpm(track.bpm ?? 0)),
+                  target,
+                )
               }
-              onClick={(event) => onDeck === null && onPick(track, rectsOf(event))}
+              onClick={(event) => onPick(track, rectsOf(event))}
               onDragStart={(event) => dragStart(event, track)}
-              // One already on a deck is heard there: no preview on top of it.
-              onMouseEnter={() => onDeck === null && player.hover(track)}
+              onMouseEnter={() => player.hover(track)}
               onMouseLeave={() => player.leave(track)}
-              onFocus={() => onDeck === null && player.hover(track)}
+              onFocus={() => player.hover(track)}
               onBlur={() => player.leave(track)}
             >
               <span className="suggestion-art">
@@ -143,9 +135,6 @@ export function Suggestions({
                         {t.suggest.near}
                       </span>
                     )
-                  )}
-                  {onDeck !== null && (
-                    <span className="on-deck-badge">{t.suggest.onDeck(onDeck)}</span>
                   )}
                 </span>
                 <span className="suggestion-who more">

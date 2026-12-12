@@ -155,18 +155,21 @@ describe("deck", () => {
     expect(strip().getAllByRole("button", { name: /load it on deck 2/ }).length).toBeGreaterThan(0);
   });
 
-  it("gives no preview of a track already on a deck", async () => {
+  it("never suggests a track that is already on a deck", async () => {
     const user = await open();
     await user.click(button("Load Low Orbit on the deck"));
     const aside = within(screen.getByRole("complementary", { name: "Mixes with this one" }));
     const first = aside.getAllByRole("button", { name: /load it on deck 2/ })[0]!;
+    const firstTitle = first.getAttribute("aria-label")!.split(",")[0]!;
     await user.click(first);
-    // The list now follows deck 2, and Low Orbit on deck 1 mixes with it.
+    // The list now follows deck 2: neither Low Orbit on deck 1 nor deck 2's own track is in it.
     const strip = within(screen.getByRole("region", { name: "Mixes with this one" }));
-    const onDeck = strip.getByRole("button", { name: "Low Orbit, already on deck 1" });
-    await user.hover(onDeck);
-    await new Promise((resolve) => setTimeout(resolve, 250));
-    expect(strip.queryByText(/^Preview:/)).not.toBeInTheDocument();
+    const titles = strip
+      .getAllByRole("button", { name: /load it on deck/ })
+      .map((card) => card.getAttribute("aria-label")!.replace(/^(almost|a stretch)[^:]*: /, ""))
+      .map((label) => label.split(",")[0]);
+    expect(titles).not.toContain("Low Orbit");
+    expect(titles).not.toContain(firstTitle);
   });
 
   it("loads a dragged card on the deck it is dropped on", async () => {

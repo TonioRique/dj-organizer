@@ -79,7 +79,6 @@ const en = {
     following: (n: number) => `Deck ${n}`,
     followingLabel: (n: number) => `Following deck ${n}, the one loaded last`,
     stripTitle: (title: string) => `Mixes with ${title}`,
-    onDeck: (n: number) => `On deck ${n}`,
     why: {
       same: "same key",
       up: "neighbour +1",
@@ -103,7 +102,6 @@ const en = {
     energy: (energy: number) => `Energy ${energy}`,
     loadTo: (title: string, key: string, bpm: string, n: number) =>
       `${title}, ${key}, ${bpm} BPM. Click to load it on deck ${n}, or drag it to either deck`,
-    alreadyOn: (title: string, n: number) => `${title}, already on deck ${n}`,
     previewing: (title: string) => `Preview: ${title}`,
   },
 
@@ -373,7 +371,6 @@ const pt: Messages = {
     following: (n) => `Deck ${n}`,
     followingLabel: (n) => `Seguindo o deck ${n}, o último carregado`,
     stripTitle: (title) => `Combina com ${title}`,
-    onDeck: (n) => `No deck ${n}`,
     why: {
       same: "mesmo tom",
       up: "vizinho +1",
@@ -397,7 +394,6 @@ const pt: Messages = {
     energy: (energy) => `Energia ${energy}`,
     loadTo: (title, key, bpm, n) =>
       `${title}, ${key}, ${bpm} BPM. Clique para levar ao deck ${n}, ou arraste para qualquer deck`,
-    alreadyOn: (title, n) => `${title}, já no deck ${n}`,
     previewing: (title) => `Prévia: ${title}`,
   },
 

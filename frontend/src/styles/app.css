@@ -1021,11 +1021,6 @@ summary:focus-visible,
   background: var(--butter-50);
 }
 
-.suggestion[data-on-deck] {
-  opacity: 0.62;
-  cursor: default;
-}
-
 /* The cover with its record behind it: the record slides out on hover. */
 .suggestion-art {
   position: relative;
@@ -1060,11 +1055,6 @@ summary:focus-visible,
 
 .suggestion[data-preview] .suggestion-disc svg {
   animation: spin 1.8s linear infinite;
-}
-
-.suggestion[data-on-deck] .suggestion-disc {
-  transform: none;
-  opacity: 0;
 }
 
 .suggestion-cover {
@@ -1104,16 +1094,6 @@ summary:focus-visible,
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-.on-deck-badge {
-  flex: none;
-  padding: 3px 9px;
-  border-radius: 999px;
-  background: var(--ink);
-  color: var(--butter-200);
-  font-size: 12px;
-  font-weight: 700;
 }
 
 .suggestion-who {

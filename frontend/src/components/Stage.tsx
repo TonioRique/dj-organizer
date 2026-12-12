@@ -72,7 +72,6 @@ export function Stage({ api, player, tracks, deck, onLoadDeck1 }: Props) {
   const [over, setOver] = useState<DeckIndex | null>(null);
   const crossfader = usePlayer(player, (s) => s.crossfader);
   const reference = usePlayer(player, (s) => s.reference);
-  const deck1Id = usePlayer(player, (s) => s.decks[0].trackId);
   const deck2Id = usePlayer(player, (s) => s.decks[1].trackId);
   const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
   const landed = useRef(true);
@@ -87,7 +86,14 @@ export function Stage({ api, player, tracks, deck, onLoadDeck1 }: Props) {
   const opened = deck2 !== null;
   // The suggestions follow the deck loaded last, to build the set one track after another.
   const followed = reference === 1 && deck2 ? deck2 : deck;
-  const suggestions = useMemo(() => suggestionsFor(tracks, followed), [tracks, followed]);
+  // A track already on a deck is heard there: it is never suggested again.
+  const deck1Track = deck?.id ?? null;
+  const suggestions = useMemo(() => {
+    const free = tracks.filter(
+      (track) => track.id === followed?.id || (track.id !== deck1Track && track.id !== deck2Id),
+    );
+    return suggestionsFor(free, followed);
+  }, [tracks, followed, deck1Track, deck2Id]);
 
   useEffect(() => {
     const pending = timers.current;
@@ -249,8 +255,6 @@ export function Stage({ api, player, tracks, deck, onLoadDeck1 }: Props) {
     if (track) loadOn(index, track, null);
   }
 
-  const deckIds: [string | null, string | null] = [deck1Id, deck2Id];
-
   return (
     <div
       className="stage"
@@ -332,7 +336,6 @@ export function Stage({ api, player, tracks, deck, onLoadDeck1 }: Props) {
               reference={0}
               track={followed}
               suggestions={suggestions}
-              deckIds={deckIds}
               compact={false}
               onPick={pick}
             />
@@ -347,7 +350,6 @@ export function Stage({ api, player, tracks, deck, onLoadDeck1 }: Props) {
           reference={reference}
           track={followed}
           suggestions={suggestions}
-          deckIds={deckIds}
           compact={true}
           onPick={pick}
         />
