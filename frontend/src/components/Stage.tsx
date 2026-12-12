@@ -1,11 +1,11 @@
-import { useEffect, useMemo, useRef, useState } from "react";
-import { usePlayer, type Player } from "../audio/player";
+import { useEffect, useMemo, useRef, useState, type DragEvent } from "react";
+import { usePlayer, type DeckIndex, type Player } from "../audio/player";
 import { useI18n } from "../i18n/I18n";
 import { suggestionsFor } from "../lib/library";
 import type { Api, Track } from "../lib/types";
 import { Cover } from "./Cover";
 import { Deck } from "./Deck";
-import { Suggestions, type CardRects } from "./Suggestions";
+import { Suggestions, TRACK_DRAG, type CardRects } from "./Suggestions";
 
 type Props = {
   api: Api;
@@ -13,6 +13,8 @@ type Props = {
   tracks: Track[];
   /** The track on deck 1. */
   deck: Track | null;
+  /** Deck 1 follows the library's choice, so a track for it goes through there. */
+  onLoadDeck1: (track: Track) => void;
 };
 
 /**
@@ -39,13 +41,20 @@ function canAnimate(element: Element | null): element is HTMLElement {
 }
 
 /** Deck 1, and once a suggestion is picked, the mixer and deck 2 beside it. */
-export function Stage({ api, player, tracks, deck }: Props) {
+export function Stage({ api, player, tracks, deck, onLoadDeck1 }: Props) {
   const { t } = useI18n();
-  const [deck2Id, setDeck2Id] = useState<string | null>(null);
   const [phase, setPhase] = useState<Phase>("idle");
   const [flight, setFlight] = useState<Flight | null>(null);
   const [entering, setEntering] = useState(0);
+  // Deck 1 also rises in when a suggestion replaces its track.
+  const [entering1, setEntering1] = useState(0);
+  const [deck1Enters, setDeck1Enters] = useState(false);
+  const [dragging, setDragging] = useState(false);
+  const [over, setOver] = useState<DeckIndex | null>(null);
   const crossfader = usePlayer(player, (s) => s.crossfader);
+  const reference = usePlayer(player, (s) => s.reference);
+  const deck1Id = usePlayer(player, (s) => s.decks[0].trackId);
+  const deck2Id = usePlayer(player, (s) => s.decks[1].trackId);
   const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
   const landed = useRef(true);
   const coverTarget = useRef<HTMLDivElement>(null);
@@ -55,7 +64,9 @@ export function Stage({ api, player, tracks, deck }: Props) {
 
   const deck2 = tracks.find((track) => track.id === deck2Id) ?? null;
   const opened = deck2 !== null;
-  const suggestions = useMemo(() => suggestionsFor(tracks, deck), [tracks, deck]);
+  // The suggestions follow the deck loaded last, to build the set one track after another.
+  const followed = reference === 1 && deck2 ? deck2 : deck;
+  const suggestions = useMemo(() => suggestionsFor(tracks, followed), [tracks, followed]);
 
   useEffect(() => {
     const pending = timers.current;
@@ -111,12 +122,25 @@ export function Stage({ api, player, tracks, deck }: Props) {
     ).onfinish = () => land();
   }
 
+  /** A click loads the track on the other deck than the one the suggestions follow. */
   function pick(track: Track, from: CardRects | null) {
+    if (reference === 1 && opened) toDeck1(track);
+    else toDeck2(track, from);
+  }
+
+  function toDeck1(track: Track) {
+    onLoadDeck1(track);
+    if (prefersLessMotion()) return;
+    setEntering1((n) => n + 1);
+    setDeck1Enters(true);
+    later(() => setDeck1Enters(false), REVEAL_MS);
+  }
+
+  function toDeck2(track: Track, from: CardRects | null) {
     player.stopPreview();
     player.decks[1].load(track, true);
     const first = !opened;
-    setDeck2Id(track.id);
-    if (prefersLessMotion() || !from) {
+    if (prefersLessMotion()) {
       setPhase("idle");
       return;
     }
@@ -125,6 +149,11 @@ export function Stage({ api, player, tracks, deck }: Props) {
       setEntering((n) => n + 1);
       setPhase("enter");
       later(() => setPhase("idle"), REVEAL_MS);
+      return;
+    }
+    // Dropped rather than clicked: deck 2 simply opens.
+    if (!from) {
+      setPhase("idle");
       return;
     }
     // The first time, the record grows where it is while the room for deck 2 opens.
@@ -169,11 +198,59 @@ export function Stage({ api, player, tracks, deck }: Props) {
 
   const hidden = phase === "grow" || phase === "fly";
 
+  // Each deck takes a dragged card; deck 2's place takes it before deck 2 opens, too.
+  const zoneOf = (event: DragEvent<HTMLElement>): DeckIndex =>
+    event.currentTarget.dataset.deck === "2" ? 1 : 0;
+
+  function dragOver(event: DragEvent<HTMLElement>) {
+    if (!event.dataTransfer.types.includes(TRACK_DRAG)) return;
+    event.preventDefault();
+    event.dataTransfer.dropEffect = "copy";
+    const index = zoneOf(event);
+    if (over !== index) setOver(index);
+  }
+
+  function dragLeave(event: DragEvent<HTMLElement>) {
+    if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setOver(null);
+  }
+
+  function drop(event: DragEvent<HTMLElement>) {
+    event.preventDefault();
+    const index = zoneOf(event);
+    const track = tracks.find((t) => t.id === event.dataTransfer.getData(TRACK_DRAG));
+    setOver(null);
+    setDragging(false);
+    if (!track) return;
+    if (index === 0) toDeck1(track);
+    else toDeck2(track, null);
+  }
+
+  const deckIds: [string | null, string | null] = [deck1Id, deck2Id];
+  const draggingCard = (on: boolean) => {
+    setDragging(on);
+    if (!on) setOver(null);
+  };
+
   return (
     <div className="stage" data-layout={opened ? "two" : "one"}>
       <div className="stage-decks">
-        <div className="stage-deck">
-          <Deck api={api} player={player} index={0} track={deck} />
+        <div
+          className="stage-deck"
+          data-deck="1"
+          data-drop={dragging || undefined}
+          data-over={over === 0 || undefined}
+          onDragOver={dragOver}
+          onDragLeave={dragLeave}
+          onDrop={drop}
+        >
+          <Deck
+            key={entering1}
+            api={api}
+            player={player}
+            index={0}
+            track={deck}
+            entrance={deck1Enters ? "enter" : null}
+          />
         </div>
 
         <div className="stage-mixer" data-pop={phase === "reveal" || undefined}>
@@ -198,12 +275,19 @@ export function Stage({ api, player, tracks, deck }: Props) {
                 <span>{t.deck.named(1)}</span>
                 <span>{t.deck.named(2)}</span>
               </p>
-              <p className="mixer-note">{t.mixer.note}</p>
             </div>
           )}
         </div>
 
-        <div className="stage-side">
+        <div
+          className="stage-side"
+          data-deck="2"
+          data-drop={dragging || undefined}
+          data-over={over === 1 || undefined}
+          onDragOver={dragOver}
+          onDragLeave={dragLeave}
+          onDrop={drop}
+        >
           {opened ? (
             <Deck
               key={entering}
@@ -220,11 +304,13 @@ export function Stage({ api, player, tracks, deck }: Props) {
             <Suggestions
               api={api}
               player={player}
-              deck={deck}
+              reference={opened ? reference : 0}
+              track={followed}
               suggestions={suggestions}
-              deck2Id={deck2Id}
+              deckIds={deckIds}
               compact={false}
               onPick={pick}
+              onDragging={draggingCard}
             />
           )}
         </div>
@@ -234,11 +320,13 @@ export function Stage({ api, player, tracks, deck }: Props) {
         <Suggestions
           api={api}
           player={player}
-          deck={deck}
+          reference={opened ? reference : 0}
+          track={followed}
           suggestions={suggestions}
-          deck2Id={deck2Id}
-          compact
+          deckIds={deckIds}
+          compact={true}
           onPick={pick}
+          onDragging={draggingCard}
         />
       )}
 

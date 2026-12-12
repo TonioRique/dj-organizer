@@ -143,8 +143,7 @@ export function Deck({ api, player, index, track, coverRef, jogRef, hidden, entr
       )}
 
       <div className="channel reveal" style={delay(340)}>
-        <span className="channel-title">{t.deck.equalizer}</span>
-        <div className="channel-knobs">
+        <div className="channel-knobs" role="group" aria-label={t.deck.equalizer}>
           {t.deck.bands.map((name, band) => (
             <Knob
               key={name}

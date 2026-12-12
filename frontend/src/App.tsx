@@ -155,12 +155,11 @@ export function App({ api, footer }: Props) {
         </div>
       </header>
 
-      <Stage api={api} player={player} tracks={tracks} deck={deck} />
+      <Stage api={api} player={player} tracks={tracks} deck={deck} onLoadDeck1={load} />
 
       <section className="library" aria-labelledby="library-title">
         <div className="library-head">
           <h2 id="library-title">{t.library.title}</h2>
-          <p>{t.library.hint}</p>
         </div>
 
         <div className="toolbar">

@@ -70,29 +70,18 @@ const en = {
   mixer: {
     crossfader: "Crossfader",
     crossfaderLabel: "Crossfader between deck 1 and deck 2",
-    note: "Drag to go from deck 1 to deck 2. A double click centres it.",
   },
 
   suggest: {
     title: "Mixes with this one",
-    lead: "Tracks in neighbouring keys mix without a clash. Hover to listen, click to load one on the deck.",
     none: "No track in the library is in a key next to this one.",
     noKey: "This track has no key yet. Analyze the audio to find what mixes with it.",
-    move: {
-      same: "Same key",
-      up: "One step forward: lifts the energy",
-      down: "One step back: calms it a little",
-      brighter: "Same key in major: brightens the mood",
-      darker: "Same key in minor: darkens the mood",
-    } satisfies Record<Move, string>,
-    load: (title: string) => `Load ${title} on the deck. Hover to listen.`,
-    idle: "No preview playing",
     muted: "Turn on the sound to listen",
-    toDeck2: "Hover to listen. Click to load it on deck 2.",
-    stripTitle: (title: string) => `Mixes with ${title}, on deck 1`,
-    stripLead:
-      "Hover to listen. Click to load it on deck 2; with deck 2 open, a click changes its track.",
-    onDeck2: "On deck 2",
+    /** Says which deck the suggestions follow: the one loaded last. */
+    following: (n: number) => `Deck ${n}`,
+    followingLabel: (n: number) => `Following deck ${n}, the one loaded last`,
+    stripTitle: (title: string) => `Mixes with ${title}`,
+    onDeck: (n: number) => `On deck ${n}`,
     why: {
       same: "same key",
       up: "neighbour +1",
@@ -101,17 +90,14 @@ const en = {
       darker: "relative key",
     } satisfies Record<Move, string>,
     energy: (energy: number) => `Energy ${energy}`,
-    loadTo2: (title: string, key: string, bpm: string) =>
-      `${title}, ${key}, ${bpm} BPM. Hover to listen, click to load it on deck 2`,
-    alreadyOn2: (title: string) => `${title}, already on deck 2`,
-    previewing: (title: string, meta: string) =>
-      `Preview: ${title}, ${meta}. Deck 1 is lower while it plays.`,
-    hoverHint: "Hover over a track to hear its preview.",
+    loadTo: (title: string, key: string, bpm: string, n: number) =>
+      `${title}, ${key}, ${bpm} BPM. Click to load it on deck ${n}, or drag it to either deck`,
+    alreadyOn: (title: string, n: number) => `${title}, already on deck ${n}`,
+    previewing: (title: string) => `Preview: ${title}`,
   },
 
   library: {
     title: "Library",
-    hint: "Select a track to load it on the deck",
     folder: "Music folder",
     folderPlaceholder: "D:\\Music",
     scan: "Scan",
@@ -358,29 +344,17 @@ const pt: Messages = {
   mixer: {
     crossfader: "Crossfader",
     crossfaderLabel: "Crossfader entre o deck 1 e o deck 2",
-    note: "Arraste para passar do deck 1 para o deck 2. Clique duas vezes para centralizar.",
   },
 
   suggest: {
     title: "Combina com esta",
-    lead: "Faixas em tons vizinhos mixam sem choque. Passe o mouse para ouvir, clique para levar ao deck.",
     none: "Nenhuma faixa da biblioteca está num tom vizinho a este.",
     noKey: "Esta faixa ainda não tem tom. Analise o áudio para ver o que combina com ela.",
-    move: {
-      same: "Mesmo tom",
-      up: "Um passo à frente: sobe a energia",
-      down: "Um passo atrás: acalma um pouco",
-      brighter: "Mesmo tom em maior: clareia o clima",
-      darker: "Mesmo tom em menor: escurece o clima",
-    },
-    load: (title) => `Carregar ${title} no deck. Passe o mouse para ouvir.`,
-    idle: "Nenhuma prévia tocando",
     muted: "Ligue o som para ouvir",
-    toDeck2: "Passe o mouse para ouvir. Clique para levar ao deck 2.",
-    stripTitle: (title) => `Combina com ${title}, do deck 1`,
-    stripLead:
-      "Passe o mouse para ouvir. Clique para levar ao deck 2; com o deck 2 aberto, o clique troca a faixa dele.",
-    onDeck2: "No deck 2",
+    following: (n) => `Deck ${n}`,
+    followingLabel: (n) => `Seguindo o deck ${n}, o último carregado`,
+    stripTitle: (title) => `Combina com ${title}`,
+    onDeck: (n) => `No deck ${n}`,
     why: {
       same: "mesmo tom",
       up: "vizinho +1",
@@ -389,16 +363,14 @@ const pt: Messages = {
       darker: "tom relativo",
     },
     energy: (energy) => `Energia ${energy}`,
-    loadTo2: (title, key, bpm) =>
-      `${title}, ${key}, ${bpm} BPM. Passe o mouse para ouvir, clique para levar ao deck 2`,
-    alreadyOn2: (title) => `${title}, já no deck 2`,
-    previewing: (title, meta) => `Prévia: ${title}, ${meta}. O deck 1 abaixa enquanto ela toca.`,
-    hoverHint: "Passe o mouse numa faixa para ouvir a prévia.",
+    loadTo: (title, key, bpm, n) =>
+      `${title}, ${key}, ${bpm} BPM. Clique para levar ao deck ${n}, ou arraste para qualquer deck`,
+    alreadyOn: (title, n) => `${title}, já no deck ${n}`,
+    previewing: (title) => `Prévia: ${title}`,
   },
 
   library: {
     title: "Biblioteca",
-    hint: "Selecione uma faixa para carregar no deck",
     folder: "Pasta de músicas",
     folderPlaceholder: "D:\\Músicas",
     scan: "Ler pasta",

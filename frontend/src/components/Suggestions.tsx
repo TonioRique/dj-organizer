@@ -1,5 +1,5 @@
-import type { MouseEvent } from "react";
-import { usePlayer, type Player } from "../audio/player";
+import type { DragEvent, MouseEvent } from "react";
+import { usePlayer, type DeckIndex, type Player } from "../audio/player";
 import { useI18n } from "../i18n/I18n";
 import { parseKey } from "../lib/camelot";
 import type { Suggestion } from "../lib/library";
@@ -10,16 +10,24 @@ import { GenreBadge } from "./GenreBadge";
 /** Where a card's cover and record are on screen, for the cover to fly from there. */
 export type CardRects = { cover: DOMRect; disc: DOMRect };
 
+/** What a dragged card carries: the track's id. Only the decks take it. */
+export const TRACK_DRAG = "application/x-dj-organizer-track";
+
 type Props = {
   api: Api;
   player: Player;
-  /** The track on deck 1: the suggestions follow it. */
-  deck: Track | null;
+  /** The deck loaded last, whose track the suggestions follow. */
+  reference: DeckIndex;
+  /** The track on that deck. */
+  track: Track | null;
   suggestions: Suggestion[];
-  deck2Id: string | null;
+  /** What is on deck 1 and deck 2 now. */
+  deckIds: [string | null, string | null];
   /** Below both decks: short cards in a row. */
   compact: boolean;
+  /** A click: load it on the other deck than the one followed. */
   onPick: (track: Track, from: CardRects | null) => void;
+  onDragging: (dragging: boolean) => void;
 };
 
 function rectsOf(event: MouseEvent<HTMLButtonElement>): CardRects | null {
@@ -29,46 +37,54 @@ function rectsOf(event: MouseEvent<HTMLButtonElement>): CardRects | null {
   return { cover: cover.getBoundingClientRect(), disc: disc.getBoundingClientRect() };
 }
 
-export function Suggestions({ api, player, deck, suggestions, deck2Id, compact, onPick }: Props) {
+export function Suggestions({
+  api,
+  player,
+  reference,
+  track: followed,
+  suggestions,
+  deckIds,
+  compact,
+  onPick,
+  onDragging,
+}: Props) {
   const { t } = useI18n();
   const previewId = usePlayer(player, (s) => s.previewId);
-  const audible = usePlayer(player, (s) => s.audible);
   const soundOn = usePlayer(player, (s) => s.soundOn);
   const preview = suggestions.find((s) => s.track.id === previewId)?.track ?? null;
+  const target = reference === 0 ? 2 : 1;
 
+  // Only for screen readers: the spinning record on the card already shows it.
   const status = (
-    <div className="preview" aria-live="polite">
-      {preview ? (
-        <>
-          <span className={audible ? "eq-bars on" : "eq-bars"} aria-hidden="true">
-            <i />
-            <i />
-            <i />
-            <i />
-          </span>
-          <span>
-            {t.suggest.previewing(
-              preview.title,
-              `${preview.key}, ${t.number(preview.bpm ?? 0)} BPM`,
-            )}
-            {!soundOn && <span className="preview-muted"> {t.suggest.muted}.</span>}
-          </span>
-        </>
-      ) : (
-        <span>{t.suggest.hoverHint}</span>
-      )}
-    </div>
+    <p className="visually-hidden" aria-live="polite">
+      {preview ? t.suggest.previewing(preview.title) : ""}
+      {preview && !soundOn ? `. ${t.suggest.muted}.` : ""}
+    </p>
   );
 
+  function dragStart(event: DragEvent<HTMLButtonElement>, track: Track) {
+    player.stopPreview();
+    event.dataTransfer.setData(TRACK_DRAG, track.id);
+    event.dataTransfer.effectAllowed = "copy";
+    // The little record is what travels under the pointer.
+    const disc = event.currentTarget.querySelector(".suggestion-disc");
+    if (disc && typeof event.dataTransfer.setDragImage === "function") {
+      const { width, height } = disc.getBoundingClientRect();
+      event.dataTransfer.setDragImage(disc, width / 2, height / 2);
+    }
+    onDragging(true);
+  }
+
   const list =
-    !deck?.key || deck.bpm === null ? (
+    !followed?.key || followed.bpm === null ? (
       <p className="suggest-none">{t.suggest.noKey}</p>
     ) : suggestions.length === 0 ? (
       <p className="suggest-none">{t.suggest.none}</p>
     ) : (
       <ul className="suggest-list">
         {suggestions.map(({ track, move, bpmDiff }) => {
-          const onDeck2 = track.id === deck2Id;
+          const on = deckIds.indexOf(track.id);
+          const onDeck = on === -1 ? null : on + 1;
           const minor = parseKey(track.key ?? "")?.mode === "A";
           const diff = `${bpmDiff > 0 ? "+" : bpmDiff < 0 ? "−" : ""}${t.number(
             Math.round(Math.abs(bpmDiff) * 10) / 10,
@@ -78,18 +94,26 @@ export function Suggestions({ api, player, deck, suggestions, deck2Id, compact, 
               <button
                 type="button"
                 className="suggestion"
+                draggable={onDeck === null}
                 data-preview={previewId === track.id || undefined}
-                data-on-deck={onDeck2 || undefined}
+                data-on-deck={onDeck ?? undefined}
                 aria-label={
-                  onDeck2
-                    ? t.suggest.alreadyOn2(track.title)
-                    : t.suggest.loadTo2(track.title, track.key ?? "", t.number(track.bpm ?? 0))
+                  onDeck !== null
+                    ? t.suggest.alreadyOn(track.title, onDeck)
+                    : t.suggest.loadTo(
+                        track.title,
+                        track.key ?? "",
+                        t.number(track.bpm ?? 0),
+                        target,
+                      )
                 }
-                onClick={(event) => !onDeck2 && onPick(track, rectsOf(event))}
-                // The one on deck 2 is heard there: no preview on top of it.
-                onMouseEnter={() => !onDeck2 && player.hover(track)}
+                onClick={(event) => onDeck === null && onPick(track, rectsOf(event))}
+                onDragStart={(event) => dragStart(event, track)}
+                onDragEnd={() => onDragging(false)}
+                // One already on a deck is heard there: no preview on top of it.
+                onMouseEnter={() => onDeck === null && player.hover(track)}
                 onMouseLeave={() => player.leave(track)}
-                onFocus={() => !onDeck2 && player.hover(track)}
+                onFocus={() => onDeck === null && player.hover(track)}
                 onBlur={() => player.leave(track)}
               >
                 <span className="suggestion-art">
@@ -111,7 +135,9 @@ export function Suggestions({ api, player, deck, suggestions, deck2Id, compact, 
                 <span className="suggestion-text">
                   <span className="suggestion-head">
                     <span className="suggestion-title">{track.title}</span>
-                    {onDeck2 && <span className="on-deck-badge">{t.suggest.onDeck2}</span>}
+                    {onDeck !== null && (
+                      <span className="on-deck-badge">{t.suggest.onDeck(onDeck)}</span>
+                    )}
                   </span>
                   <span className="suggestion-who more">
                     {track.artist && <span>{track.artist}</span>}
@@ -144,12 +170,23 @@ export function Suggestions({ api, player, deck, suggestions, deck2Id, compact, 
       </ul>
     );
 
+  const following = (
+    <span
+      className="following"
+      data-deck={reference + 1}
+      title={t.suggest.followingLabel(reference + 1)}
+      aria-label={t.suggest.followingLabel(reference + 1)}
+    >
+      {t.suggest.following(reference + 1)}
+    </span>
+  );
+
   if (compact) {
     return (
       <section className="suggest suggest-strip" aria-label={t.suggest.title}>
         <div className="suggest-strip-head">
-          <h3>{t.suggest.stripTitle(deck?.title ?? "")}</h3>
-          <p>{t.suggest.stripLead}</p>
+          <h3>{t.suggest.stripTitle(followed?.title ?? "")}</h3>
+          {following}
         </div>
         {status}
         {list}
@@ -158,8 +195,10 @@ export function Suggestions({ api, player, deck, suggestions, deck2Id, compact, 
   }
   return (
     <aside className="suggest" aria-label={t.suggest.title}>
-      <h2>{t.suggest.title}</h2>
-      <p className="suggest-lead">{t.suggest.toDeck2}</p>
+      <div className="suggest-head">
+        <h2>{t.suggest.title}</h2>
+        {following}
+      </div>
       {list}
       {status}
     </aside>

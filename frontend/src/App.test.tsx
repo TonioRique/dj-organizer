@@ -106,7 +106,7 @@ describe("deck", () => {
     const user = await open();
     await user.click(button("Load Low Orbit on the deck"));
     const suggestions = within(screen.getByRole("complementary", { name: "Mixes with this one" }));
-    const picks = suggestions.getAllByRole("button", { name: /click to load it on deck 2$/ });
+    const picks = suggestions.getAllByRole("button", { name: /load it on deck 2, or drag it/ });
     expect(picks.length).toBeGreaterThan(0);
     expect(picks.length).toBeLessThanOrEqual(3);
     for (const pick of picks) {
@@ -116,37 +116,80 @@ describe("deck", () => {
     expect(suggestions.getAllByText(/same key|neighbour [+−]1|relative key/).length).toBe(
       picks.length,
     );
+    expect(suggestions.getByLabelText("Following deck 1, the one loaded last")).toBeTruthy();
+    // No how-to texts: the cards speak for themselves.
+    expect(suggestions.queryByText(/hover/i)).not.toBeInTheDocument();
   });
 
-  it("opens deck 2 with the mixer when a suggestion is clicked, and swaps it on the next", async () => {
+  it("follows the deck loaded last, and a click loads the other one", async () => {
     const user = await open();
     await user.click(button("Load Low Orbit on the deck"));
     expect(screen.queryByRole("region", { name: "Deck 2" })).not.toBeInTheDocument();
-    const suggestions = within(screen.getByRole("complementary", { name: "Mixes with this one" }));
-    const [firstPick, secondPick] = suggestions.getAllByRole("button", {
-      name: /click to load it on deck 2$/,
-    });
-    const firstTitle = firstPick!.getAttribute("aria-label")!.split(",")[0]!;
-    await user.click(firstPick!);
+    const aside = within(screen.getByRole("complementary", { name: "Mixes with this one" }));
+    const first = aside.getAllByRole("button", { name: /load it on deck 2/ })[0]!;
+    const firstTitle = first.getAttribute("aria-label")!.split(",")[0]!;
+    await user.click(first);
 
     expect(deck(2).getByRole("heading", { level: 2 })).toHaveTextContent(firstTitle);
     expect(deck().getByRole("heading", { level: 2 })).toHaveTextContent("Low Orbit");
     expect(
       screen.getByRole("slider", { name: "Crossfader between deck 1 and deck 2" }),
     ).toHaveValue("50");
-    // The suggestions now sit below both decks, still following deck 1.
+
+    // Now the list follows deck 2, and a click goes to deck 1.
+    const strip = () => within(screen.getByRole("region", { name: "Mixes with this one" }));
+    expect(strip().getByRole("heading", { name: `Mixes with ${firstTitle}` })).toBeTruthy();
+    expect(strip().getByLabelText("Following deck 2, the one loaded last")).toBeTruthy();
+    const next = strip().getAllByRole("button", { name: /load it on deck 1/ })[0]!;
+    const nextTitle = next.getAttribute("aria-label")!.split(",")[0]!;
+    await user.click(next);
+
+    expect(deck().getByRole("heading", { level: 2 })).toHaveTextContent(nextTitle);
+    expect(deck(2).getByRole("heading", { level: 2 })).toHaveTextContent(firstTitle);
+    expect(strip().getByLabelText("Following deck 1, the one loaded last")).toBeTruthy();
+    expect(strip().getAllByRole("button", { name: /load it on deck 2/ }).length).toBeGreaterThan(0);
+  });
+
+  it("gives no preview of a track already on a deck", async () => {
+    const user = await open();
+    await user.click(button("Load Low Orbit on the deck"));
+    const aside = within(screen.getByRole("complementary", { name: "Mixes with this one" }));
+    const first = aside.getAllByRole("button", { name: /load it on deck 2/ })[0]!;
+    await user.click(first);
+    // The list now follows deck 2, and Low Orbit on deck 1 mixes with it.
     const strip = within(screen.getByRole("region", { name: "Mixes with this one" }));
-    expect(strip.getByRole("heading", { name: "Mixes with Low Orbit, on deck 1" })).toBeTruthy();
-    const onDeck = strip.getByRole("button", { name: `${firstTitle}, already on deck 2` });
+    const onDeck = strip.getByRole("button", { name: "Low Orbit, already on deck 1" });
     await user.hover(onDeck);
     await new Promise((resolve) => setTimeout(resolve, 250));
     expect(strip.queryByText(/^Preview:/)).not.toBeInTheDocument();
+  });
 
-    if (secondPick) {
-      const secondTitle = secondPick.getAttribute("aria-label")!.split(",")[0]!;
-      await user.click(strip.getByRole("button", { name: new RegExp(`^${secondTitle},`) }));
-      expect(deck(2).getByRole("heading", { level: 2 })).toHaveTextContent(secondTitle);
-    }
+  it("loads a dragged card on the deck it is dropped on", async () => {
+    const user = await open();
+    await user.click(button("Load Low Orbit on the deck"));
+    const aside = within(screen.getByRole("complementary", { name: "Mixes with this one" }));
+    const card = aside.getAllByRole("button", { name: /or drag it/ })[0]!;
+    const title = card.getAttribute("aria-label")!.split(",")[0]!;
+    const data: Record<string, string> = {};
+    const dataTransfer = {
+      setData: (type: string, value: string) => (data[type] = value),
+      getData: (type: string) => data[type] ?? "",
+      get types() {
+        return Object.keys(data);
+      },
+      effectAllowed: "",
+      dropEffect: "",
+    };
+    const zone = screen.getByRole("region", { name: "Deck 1" }).closest("[data-deck]")!;
+    fireEvent.dragStart(card, { dataTransfer });
+    expect(zone).toHaveAttribute("data-drop");
+    fireEvent.dragOver(zone, { dataTransfer });
+    fireEvent.drop(zone, { dataTransfer });
+
+    // Dropped on deck 1 rather than the deck a click would use.
+    expect(deck().getByRole("heading", { level: 2 })).toHaveTextContent(title);
+    expect(screen.queryByRole("region", { name: "Deck 2" })).not.toBeInTheDocument();
+    expect(zone).not.toHaveAttribute("data-drop");
   });
 
   it("shows the genre in its own colour", async () => {
