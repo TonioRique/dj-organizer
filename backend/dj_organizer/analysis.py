@@ -5,12 +5,21 @@ from concurrent.futures import ProcessPoolExecutor, as_completed
 from concurrent.futures.process import BrokenProcessPool
 from pathlib import Path
 
+from . import ffmpeg
 from .db import open_db
 from .errors import file_problem
 from .files import is_under
 from .library import Progress, music_folder, no_progress
 
-NEEDS_ANALYSIS = "(bpm IS NULL OR camelot IS NULL OR (energy IS NULL AND energy_an IS NULL))"
+MISSING = "(bpm IS NULL OR camelot IS NULL OR (energy IS NULL AND energy_an IS NULL))"
+
+
+def needs_analysis(has_ffmpeg: bool) -> str:
+    """Tracks still missing a value, leaving out the ones whose analysis already failed on this
+    same file. Those that only lacked ffmpeg come back once it is installed."""
+    retry = " AND analysis_error != 'needs_ffmpeg'" if has_ffmpeg else ""
+    gave_up = f"(analysis_error IS NOT NULL AND analyzed_size IS size{retry})"
+    return f"({MISSING} AND NOT {gave_up})"
 
 
 def default_workers() -> int:
@@ -26,7 +35,8 @@ def analyze_library(
     root = music_folder(db)
     query = "SELECT id, location, size, genre, bpm_tag FROM tracks"
     with open_db(db) as con:
-        rows = con.execute(query if everything else f"{query} WHERE {NEEDS_ANALYSIS}").fetchall()
+        where = needs_analysis(ffmpeg.find() is not None)
+        rows = con.execute(query if everything else f"{query} WHERE {where}").fetchall()
     rows = [r for r in rows if is_under(r["location"], root) and os.path.isfile(r["location"])]
     total, done, errors = len(rows), 0, []
     progress(0, total, "")
@@ -36,12 +46,19 @@ def analyze_library(
         done += 1
         name = os.path.basename(row["location"])
         if "error" in result:
-            errors.append(file_problem(name, result.get("code", "decode"), result["error"]))
+            code = result.get("code", "decode")
+            errors.append(file_problem(name, code, result["error"]))
+            with open_db(db) as con:
+                con.execute(
+                    "UPDATE tracks SET analysis_error = ?, analyzed_size = ? WHERE id = ?",
+                    (code, row["size"], row["id"]),
+                )
         else:
             with open_db(db) as con:
                 con.execute(
                     """UPDATE tracks SET bpm_an = :bpm, camelot_an = :key, energy_an = :energy,
-                         analyzed_size = :size, bpm = COALESCE(bpm_tag, :bpm),
+                         analyzed_size = :size, analysis_error = NULL,
+                         bpm = COALESCE(bpm_tag, :bpm),
                          camelot = COALESCE(camelot_tag, :key) WHERE id = :id""",
                     {**result, "size": row["size"], "id": row["id"]},
                 )

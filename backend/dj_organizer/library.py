@@ -5,6 +5,7 @@ from collections import Counter
 from collections.abc import Callable
 from pathlib import Path
 
+from . import ffmpeg
 from .db import get_setting, open_db, set_setting
 from .errors import UserError
 from .files import AUDIO_EXT, is_under, walk_files
@@ -100,7 +101,15 @@ def scan(db: Path, folder: str, progress: Progress = no_progress) -> dict:
     return dict(stats)
 
 
-def _wire(row, root: str, folder: str) -> dict:
+def _analysis_error(row, has_ffmpeg: bool) -> str | None:
+    """Why this file could not be analyzed, while that still holds."""
+    code = row["analysis_error"]
+    if code is None or row["analyzed_size"] != row["size"]:
+        return None
+    return None if code == "needs_ffmpeg" and has_ffmpeg else code
+
+
+def _wire(row, root: str, folder: str, has_ffmpeg: bool = False) -> dict:
     """A track the way the interface receives it."""
     path = os.path.relpath(row["location"], root).replace(os.sep, "/")
     energy = row["energy"] if row["energy"] is not None else row["energy_an"]
@@ -121,6 +130,7 @@ def _wire(row, root: str, folder: str) -> dict:
         "path": path,
         "sizeBytes": row["size"],
         "duration": row["duration"],
+        "analysisError": _analysis_error(row, has_ffmpeg),
         "inPlace": path.lower().startswith(f"{folder.lower()}/"),
     }
 
@@ -132,10 +142,11 @@ def list_tracks(db: Path) -> dict:
     if not root:
         return {"root": "", "tracks": []}
     folder_for = genre_folders(root)
+    has_ffmpeg = ffmpeg.find() is not None
     return {
         "root": root,
         "tracks": [
-            _wire(row, root, folder_for(row["genre"]))
+            _wire(row, root, folder_for(row["genre"]), has_ffmpeg)
             for row in rows
             if is_under(row["location"], root)
         ],

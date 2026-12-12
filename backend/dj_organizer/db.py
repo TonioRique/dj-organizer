@@ -21,6 +21,7 @@ CREATE TABLE IF NOT EXISTS tracks (
     bpm_an REAL, camelot_an TEXT,
     energy_an INTEGER,                    -- estimate from the audio
     analyzed_size INTEGER,                -- size of the file when it was analyzed
+    analysis_error TEXT,                  -- code of the last failed analysis, if it failed
     duration REAL,
     energy INTEGER, vibe TEXT, role TEXT  -- set by the user
 );
@@ -30,6 +31,7 @@ CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT);
 ADDED_COLUMNS = {
     "genre_folder": "TEXT", "bpm_tag": "REAL", "camelot_tag": "TEXT", "bpm_an": "REAL",
     "camelot_an": "TEXT", "energy_an": "INTEGER", "analyzed_size": "INTEGER",
+    "analysis_error": "TEXT",
 }  # fmt: skip
 
 

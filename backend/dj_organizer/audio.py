@@ -3,13 +3,14 @@
 Files are decoded with libsndfile; ffmpeg, if it is installed, covers what that cannot open (m4a).
 """
 
-import shutil
 import subprocess
 import warnings
 
 import librosa
 import numpy as np
 import soundfile
+
+from . import ffmpeg as ffmpeg_tool
 
 SR = 22050
 HOP = 128  # about 5.8 ms: fine enough to tell 124 from 125 BPM
@@ -41,10 +42,14 @@ def load(path: str) -> np.ndarray:
     return mono if rate == SR else librosa.resample(mono, orig_sr=rate, target_sr=SR)
 
 
+class NeedsFfmpeg(RuntimeError):
+    pass
+
+
 def _load_with_ffmpeg(path: str, reason: Exception) -> np.ndarray:
-    ffmpeg = shutil.which("ffmpeg")
+    ffmpeg = ffmpeg_tool.find()
     if not ffmpeg:
-        raise RuntimeError("this format needs ffmpeg, which is not installed") from reason
+        raise NeedsFfmpeg("this format needs ffmpeg, which is not installed") from reason
     command = [ffmpeg, "-v", "error", "-i", path, "-ac", "1", "-ar", str(SR), "-f", "f32le", "-"]
     output = subprocess.run(command, capture_output=True, check=True).stdout
     return np.frombuffer(output, np.float32).copy()
@@ -170,5 +175,7 @@ def analyze(path: str, genre: str | None = None, known_bpm: float | None = None)
             return {"error": "shorter than 5 seconds", "code": "too_short"}
         bpm = detect_bpm(y, fast_genre=is_fast_genre(genre))
         return {"bpm": bpm, "key": detect_key(y), "energy": estimate_energy(y, known_bpm or bpm)}
+    except NeedsFfmpeg as error:
+        return {"error": str(error), "code": "needs_ffmpeg"}
     except Exception as error:
         return {"error": str(error) or type(error).__name__, "code": "decode"}

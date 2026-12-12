@@ -1,4 +1,5 @@
 import shutil
+from concurrent.futures import ThreadPoolExecutor
 
 import pytest
 
@@ -107,4 +108,46 @@ def test_analysis_fills_gaps_and_never_overrides_tags(db, music, add_track):
 
     library.scan(db, str(music))  # a new scan does not lose the analysis
     assert tracks(db)["Bare"]["bpm"] == found["Bare"]["bpm"]
-    assert analysis.analyze_library(db, workers=1)["total"] == 1  # only the short one is left
+    assert analysis.analyze_library(db, workers=1)["total"] == 0  # the short one failed: left alone
+
+
+def test_a_failed_analysis_is_not_tried_again_until_something_changes(
+    db, music, add_track, monkeypatch
+):
+    from dj_organizer import ffmpeg
+
+    add_track("short.flac", seconds=1, title="Short")
+    library.scan(db, str(music))
+    monkeypatch.setattr(ffmpeg, "find", lambda: None)
+
+    assert analysis.analyze_library(db, workers=1)["total"] == 1
+    assert tracks(db)["Short"]["analysisError"] == "too_short"
+    assert analysis.analyze_library(db, workers=1)["total"] == 0  # given up on this file
+
+    add_track("short.flac", seconds=2, title="Short")  # the file changed: try again
+    library.scan(db, str(music))
+    assert tracks(db)["Short"]["analysisError"] is None
+    assert analysis.analyze_library(db, workers=1)["total"] == 1
+
+
+def test_tracks_that_only_lacked_ffmpeg_come_back_once_it_is_there(
+    db, music, add_track, monkeypatch
+):
+    from dj_organizer import audio, ffmpeg
+
+    add_track("song.flac", seconds=6, title="Song")
+    library.scan(db, str(music))
+    monkeypatch.setattr(ffmpeg, "find", lambda: None)
+    # Threads instead of processes, so the fake decoder below is the one that runs.
+    monkeypatch.setattr(analysis, "ProcessPoolExecutor", ThreadPoolExecutor)
+    monkeypatch.setattr(
+        audio, "load", lambda _path: (_ for _ in ()).throw(audio.NeedsFfmpeg("needs ffmpeg"))
+    )
+    result = analysis.analyze_library(db, workers=1)
+    assert result["errors"][0]["code"] == "needs_ffmpeg"
+    assert tracks(db)["Song"]["analysisError"] == "needs_ffmpeg"
+    assert analysis.analyze_library(db, workers=1)["total"] == 0
+
+    monkeypatch.setattr(ffmpeg, "find", lambda: "ffmpeg")
+    assert tracks(db)["Song"]["analysisError"] is None
+    assert analysis.analyze_library(db, workers=1)["total"] == 1
