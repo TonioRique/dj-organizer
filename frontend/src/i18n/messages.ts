@@ -69,7 +69,6 @@ const en = {
   },
 
   mixer: {
-    crossfader: "Crossfader",
     crossfaderLabel: "Crossfader between deck 1 and deck 2",
   },
 
@@ -357,7 +356,6 @@ const pt: Messages = {
   },
 
   mixer: {
-    crossfader: "Crossfader",
     crossfaderLabel: "Crossfader entre o deck 1 e o deck 2",
   },
 

@@ -2,7 +2,7 @@ import type { DragEvent, MouseEvent } from "react";
 import { usePlayer, type DeckIndex, type Player } from "../audio/player";
 import { useI18n } from "../i18n/I18n";
 import { parseKey } from "../lib/camelot";
-import { TRACK_DRAG, type Suggestion } from "../lib/library";
+import { roundBpm, TRACK_DRAG, type Suggestion } from "../lib/library";
 import type { Api, Track } from "../lib/types";
 import { Cover } from "./Cover";
 import { GenreBadge } from "./GenreBadge";
@@ -97,7 +97,7 @@ export function Suggestions({
                   : t.suggest.loadTo(
                       track.title,
                       track.key ?? "",
-                      t.number(track.bpm ?? 0),
+                      t.number(roundBpm(track.bpm ?? 0)),
                       target,
                     ))
               }
@@ -149,7 +149,7 @@ export function Suggestions({
                     <span className="more">{t.suggest.why[move]}</span>
                   </span>
                   <span className="chip">
-                    <strong>{t.number(track.bpm ?? 0)} BPM</strong> {diff}
+                    <strong>{t.number(roundBpm(track.bpm ?? 0))} BPM</strong> {diff}
                   </span>
                   {track.energy !== null && (
                     <span className="chip more">

@@ -109,6 +109,11 @@ export function needsAnalysis(track: Track): boolean {
   );
 }
 
+/** BPM as shown: whole numbers, .5 and up rounds up. The matching rules keep the decimals. */
+export function roundBpm(bpm: number): number {
+  return Math.round(bpm);
+}
+
 /** What a dragged suggestion or library row carries: the track's id. Only the decks take it. */
 export const TRACK_DRAG = "application/x-dj-organizer-track";
 

@@ -207,9 +207,9 @@ summary:focus-visible,
 .stage {
   display: flex;
   flex-direction: column;
-  gap: 28px;
-  padding: clamp(18px, 3vw, 32px);
-  border-radius: 32px;
+  gap: 18px;
+  padding: clamp(12px, 1.6vw, 20px);
+  border-radius: 28px;
   background: var(--lavender-50);
 }
 
@@ -235,7 +235,7 @@ summary:focus-visible,
   flex: 0 0 3%;
   align-self: flex-end;
   box-sizing: border-box;
-  padding: 0 14px;
+  padding: 0 10px;
 }
 
 .stage-side {
@@ -283,7 +283,7 @@ summary:focus-visible,
   min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 10px;
 }
 
 .deck[data-hidden] {
@@ -437,25 +437,50 @@ summary:focus-visible,
 .deck-title {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 4px;
+  min-width: 0;
 }
 
 .deck-title h2 {
   margin: 0;
   font-family: var(--display);
-  font-size: clamp(24px, 7cqi, 50px);
+  font-size: clamp(20px, 6cqi, 40px);
   font-weight: 800;
-  line-height: 1.02;
-  overflow-wrap: anywhere;
+  line-height: 1.15;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .deck-artist {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
-  font-size: 15px;
+  min-width: 0;
+  min-height: 22px;
+  font-size: 14px;
   color: var(--ink-soft);
+}
+
+.deck-artist-name {
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.deck-play {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.deck-play .deck-note {
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .genre-badge {
@@ -489,7 +514,6 @@ summary:focus-visible,
   cursor: pointer;
   transition:
     background 0.25s,
-    box-shadow 0.25s,
     transform 0.12s;
 }
 
@@ -549,9 +573,9 @@ summary:focus-visible,
 .channel {
   display: flex;
   align-items: center;
-  gap: clamp(8px, 2.5cqi, 16px);
-  padding: 14px clamp(10px, 3cqi, 16px);
-  border-radius: 16px;
+  gap: clamp(8px, 2.5cqi, 14px);
+  padding: 8px clamp(8px, 2.5cqi, 12px);
+  border-radius: 14px;
   background: var(--white);
 }
 
@@ -695,9 +719,9 @@ summary:focus-visible,
 .mixer {
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  padding: 14px 12px;
-  border-radius: 16px;
+  gap: 6px;
+  padding: 10px;
+  border-radius: 14px;
   background: var(--white);
   animation: mixer-in 0.3s ease-out 0.3s both;
 }
@@ -709,13 +733,7 @@ summary:focus-visible,
 }
 
 .crossfader {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--ink-soft);
-  text-align: center;
+  display: block;
 }
 
 .crossfader-track {
@@ -758,13 +776,6 @@ summary:focus-visible,
   border: 0;
   border-radius: 5px;
   background: var(--ink);
-}
-
-.mixer-ends {
-  display: flex;
-  justify-content: space-between;
-  font-size: 12px;
-  font-weight: 700;
 }
 
 @keyframes mixer-in {

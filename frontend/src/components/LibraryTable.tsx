@@ -3,7 +3,14 @@ import { usePlayer, type DeckIndex, type Player } from "../audio/player";
 import { useI18n } from "../i18n/I18n";
 import { genreLabel } from "../i18n/text";
 import { isCompatible, musicalName, parseKey } from "../lib/camelot";
-import { folderOf, TRACK_DRAG, type SetStep, type Sort, type SortKey } from "../lib/library";
+import {
+  folderOf,
+  roundBpm,
+  TRACK_DRAG,
+  type SetStep,
+  type Sort,
+  type SortKey,
+} from "../lib/library";
 import type { Api, Track, TrackChanges } from "../lib/types";
 import { Cover } from "./Cover";
 import { TrackEditor } from "./TrackEditor";
@@ -213,11 +220,17 @@ export function LibraryTable(props: Props) {
                     )}
                   </td>
                   <td className="col-num">
-                    {track.bpm === null ? <span className="missing">–</span> : t.number(track.bpm)}
+                    {track.bpm === null ? (
+                      <span className="missing">–</span>
+                    ) : (
+                      t.number(roundBpm(track.bpm))
+                    )}
                     {track.bpm !== null &&
                       track.bpmDetected !== null &&
-                      Math.abs(track.bpm - track.bpmDetected) >= 0.6 && (
-                        <Disagrees text={t.table.disagrees(`${t.number(track.bpmDetected)} BPM`)} />
+                      roundBpm(track.bpm) !== roundBpm(track.bpmDetected) && (
+                        <Disagrees
+                          text={t.table.disagrees(`${t.number(roundBpm(track.bpmDetected))} BPM`)}
+                        />
                       )}
                   </td>
                   <td className="col-energy">

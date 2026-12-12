@@ -2,6 +2,7 @@ import { useId, type CSSProperties, type Ref } from "react";
 import { usePlayer, type Band, type DeckIndex, type Player } from "../audio/player";
 import { useI18n } from "../i18n/I18n";
 import { musicalName, parseKey } from "../lib/camelot";
+import { roundBpm } from "../lib/library";
 import type { Api, Track } from "../lib/types";
 import { Fader, Knob, PlayButton } from "./Controls";
 import { Cover } from "./Cover";
@@ -59,7 +60,7 @@ export function Deck({ api, player, index, track, coverRef, jogRef, hidden, entr
   const mode = track.key ? parseKey(track.key)?.mode : null;
   const time = clock(second);
   const total = length ? clock(length) : "–:––";
-  const bpm = track.bpm === null ? "–" : t.number(track.bpm);
+  const bpm = track.bpm === null ? "–" : t.number(roundBpm(track.bpm));
 
   return (
     <section
@@ -117,9 +118,12 @@ export function Deck({ api, player, index, track, coverRef, jogRef, hidden, entr
       </div>
 
       <div className="deck-title reveal" style={delay(60)}>
-        <h2>{track.title}</h2>
+        {/* One line each, cut short when long: the deck keeps its size whatever the track. */}
+        <h2 title={track.title}>{track.title}</h2>
         <p className="deck-artist">
-          {track.artist && <span>{track.artist}</span>}
+          <span className="deck-artist-name" title={track.artist || undefined}>
+            {track.artist}
+          </span>
           <GenreBadge genre={track.genre} />
         </p>
       </div>
@@ -131,18 +135,18 @@ export function Deck({ api, player, index, track, coverRef, jogRef, hidden, entr
           disabled={status === "error"}
           onClick={() => deck.togglePlay()}
         />
+        {/* Beside the button, on one line, so a problem does not move the controls. */}
+        {(error || noSound) && (
+          <p className="deck-note" role="alert" title={error ? t.deck.cannotPlay : t.deck.noSound}>
+            {error ? t.deck.cannotPlay : t.deck.noSound}
+          </p>
+        )}
       </div>
 
       <p id={hintId} className="visually-hidden">
         {track.key ? `${track.key}, ${musicalName(track.key, language)}, ` : ""}
         {t.deck.summary(bpm, track.energy === null ? "–" : String(track.energy))} {t.deck.hint}
       </p>
-      {(error || noSound) && (
-        <p className="deck-note" role="alert">
-          {error ? t.deck.cannotPlay : t.deck.noSound}
-        </p>
-      )}
-
       <div className="channel reveal" style={delay(340)}>
         <div className="channel-knobs" role="group" aria-label={t.deck.equalizer}>
           {t.deck.bands.map((name, band) => (

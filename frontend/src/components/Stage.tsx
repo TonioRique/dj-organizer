@@ -277,8 +277,8 @@ export function Stage({ api, player, tracks, deck, onLoadDeck1 }: Props) {
         <div className="stage-mixer" data-pop={phase === "reveal" || undefined}>
           {opened && (
             <div className="mixer">
-              <label className="crossfader">
-                <span>{t.mixer.crossfader}</span>
+              {/* No label on screen: the slider between the decks speaks for itself. */}
+              <div className="crossfader">
                 <span className="crossfader-track">
                   <input
                     type="range"
@@ -291,11 +291,7 @@ export function Stage({ api, player, tracks, deck, onLoadDeck1 }: Props) {
                     onDoubleClick={() => player.setCrossfader(0.5)}
                   />
                 </span>
-              </label>
-              <p className="mixer-ends" aria-hidden="true">
-                <span>{t.deck.named(1)}</span>
-                <span>{t.deck.named(2)}</span>
-              </p>
+              </div>
             </div>
           )}
         </div>
