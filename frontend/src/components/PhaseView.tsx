@@ -23,39 +23,47 @@ export function PhaseView() {
       title={label}
       onClick={() => setView((v) => ((v + 1) % 3) as 0 | 1 | 2)}
     >
-      {view === 0 && (
-        <span className="phase-bar" aria-hidden="true">
-          <span className="phase-zone" />
-          <span className="phase-mid" />
-          <span className="phase-dot">
-            <svg viewBox="0 0 16 16" width="12" height="12">
-              <path d="m3.5 8.5 3 3 6-7" />
+      {/* All three stay in place; the one shown opens while the others close, so the
+          block's height glides and the crossfader under it never jumps. */}
+      <span className="phase-panel" data-open={view === 0 || undefined} aria-hidden="true">
+        <span className="phase-panel-inner">
+          <span className="phase-bar">
+            <span className="phase-zone" />
+            <span className="phase-mid" />
+            <span className="phase-dot">
+              <svg viewBox="0 0 16 16" width="12" height="12">
+                <path d="m3.5 8.5 3 3 6-7" />
+              </svg>
+            </span>
+          </span>
+        </span>
+      </span>
+      <span className="phase-panel" data-open={view === 1 || undefined} aria-hidden="true">
+        <span className="phase-panel-inner">
+          <span className="phase-lanes">
+            {[1, 2].map((n) => (
+              <span key={n} className="phase-lane" data-lane={n}>
+                <span className="phase-marks">
+                  {MARKS.map((k) => (
+                    <i key={k} style={{ top: `calc(50% - ${k * MARK_GAP}px)` }} />
+                  ))}
+                </span>
+                <span className="phase-now" />
+              </span>
+            ))}
+          </span>
+        </span>
+      </span>
+      <span className="phase-panel" data-open={view === 2 || undefined} aria-hidden="true">
+        <span className="phase-panel-inner">
+          <span className="phase-icon">
+            <svg viewBox="0 0 16 16" width="14" height="14">
+              <path d="M2 8h12" />
+              <circle cx="8" cy="8" r="2.5" />
             </svg>
           </span>
         </span>
-      )}
-      {view === 1 && (
-        <span className="phase-lanes" aria-hidden="true">
-          {[1, 2].map((n) => (
-            <span key={n} className="phase-lane" data-lane={n}>
-              <span className="phase-marks">
-                {MARKS.map((k) => (
-                  <i key={k} style={{ top: `calc(50% - ${k * MARK_GAP}px)` }} />
-                ))}
-              </span>
-              <span className="phase-now" />
-            </span>
-          ))}
-        </span>
-      )}
-      {view === 2 && (
-        <span className="phase-icon" aria-hidden="true">
-          <svg viewBox="0 0 16 16" width="14" height="14">
-            <path d="M2 8h12" />
-            <circle cx="8" cy="8" r="2.5" />
-          </svg>
-        </span>
-      )}
+      </span>
     </button>
   );
 }

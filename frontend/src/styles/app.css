@@ -946,6 +946,38 @@ summary:focus-visible,
   cursor: pointer;
 }
 
+/* Each view opens from no height to its own, fading in, while the last one closes:
+   a quarter of a second, and none for those who asked for less motion. */
+.phase-panel {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition:
+    grid-template-rows 0.26s cubic-bezier(0.4, 0, 0.2, 1),
+    opacity 0.18s ease-out;
+}
+
+.phase-panel[data-open] {
+  grid-template-rows: 1fr;
+  opacity: 1;
+  transition:
+    grid-template-rows 0.26s cubic-bezier(0.4, 0, 0.2, 1),
+    opacity 0.2s ease-in 0.08s;
+}
+
+.phase-panel-inner {
+  display: block;
+  min-height: 0;
+  overflow: hidden;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .phase-panel,
+  .phase-panel[data-open] {
+    transition: none;
+  }
+}
+
 .phase-view:focus-visible {
   outline: 3px solid var(--lavender-700);
   outline-offset: 2px;
@@ -955,6 +987,8 @@ summary:focus-visible,
 .phase-bar {
   position: relative;
   display: block;
+  /* Room for the phase dot, which stands out of the bar. */
+  margin: 4px 0;
   height: 18px;
   border-radius: 9px;
   background: var(--lavender-100);
