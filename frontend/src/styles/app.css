@@ -520,7 +520,7 @@ summary:focus-visible,
   color: var(--tomato-700);
 }
 
-/* The play button, as on a CDJ: the ring blinks yellow while waiting, red and lit while
+/* The play button, as on a DDJ-FLX4: the ▶❚❚ blinks green while waiting, lit green while
    playing. */
 .play-button {
   display: inline-grid;
@@ -553,31 +553,19 @@ summary:focus-visible,
   overflow: visible;
 }
 
-.play-ring {
-  fill: none;
-  stroke: var(--butter-500);
-  stroke-width: 3;
-  animation: play-wait 1.4s ease-in-out infinite;
-}
-
-.play-button.on .play-ring {
-  stroke: var(--tomato);
-  animation: none;
-  filter: drop-shadow(0 0 4px rgb(200 53 15 / 80%));
-}
-
 .play-icon {
-  fill: var(--lavender-300);
-  transition: fill 0.25s;
+  fill: #3fd97f;
+  animation: play-wait 1s steps(1) infinite;
 }
 
 .play-button.on .play-icon {
-  fill: var(--butter-200);
+  animation: none;
+  filter: drop-shadow(0 0 3px #3fd97f) drop-shadow(0 0 6px rgb(63 217 127 / 60%));
 }
 
 @keyframes play-wait {
   50% {
-    stroke-opacity: 0.25;
+    fill: #2b4a3a;
   }
 }
 
@@ -1941,7 +1929,7 @@ progress::-moz-progress-bar {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .play-ring,
+  .play-icon,
   .suggestion[data-preview] .suggestion-disc svg {
     animation: none;
   }

@@ -1,8 +1,8 @@
 import { useId } from "react";
 
 /**
- * The deck's play button, as on a CDJ: round, with ▶❚❚, and a ring of light around it that
- * blinks yellow while it waits and stays red while the deck plays.
+ * The deck's play button, as on a DDJ-FLX4: round and dark, with a ▶❚❚ that blinks green
+ * while the deck waits and stays lit green while it plays.
  */
 export function PlayButton({
   playing,
@@ -26,12 +26,13 @@ export function PlayButton({
       onClick={onClick}
     >
       <svg viewBox="0 0 48 48" width="46" height="46" aria-hidden="true">
-        <circle className="play-ring" cx="24" cy="24" r="22" />
-        <circle cx="24" cy="24" r="18.5" fill="#191b29" />
-        <circle cx="24" cy="24" r="18.5" fill="none" stroke="#2b2d40" strokeWidth="1.5" />
-        <path className="play-icon" d="M14.5 18.5v11l8.5-5.5z" />
-        <rect className="play-icon" x="25.5" y="18.5" width="3" height="11" rx="0.8" />
-        <rect className="play-icon" x="30.5" y="18.5" width="3" height="11" rx="0.8" />
+        <circle cx="24" cy="24" r="21" fill="#191b29" />
+        <circle cx="24" cy="24" r="21" fill="none" stroke="#2b2d40" strokeWidth="2" />
+        <g className="play-icon">
+          <path d="M14.5 18.5v11l8.5-5.5z" />
+          <rect x="25.5" y="18.5" width="3" height="11" rx="0.8" />
+          <rect x="30.5" y="18.5" width="3" height="11" rx="0.8" />
+        </g>
       </svg>
     </button>
   );
