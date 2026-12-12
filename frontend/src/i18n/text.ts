@@ -1,3 +1,4 @@
+import { UNKNOWN_GENRE } from "../lib/genres";
 import type { FileProblem, Problem } from "../lib/types";
 import type { Messages } from "./messages";
 
@@ -12,5 +13,5 @@ export function fileProblemText(t: Messages, problem: FileProblem): string {
 
 /** The genre as shown; the backend's folder for tracks with no genre has an English name. */
 export function genreLabel(t: Messages, genre: string): string {
-  return genre === "Unknown Genre" ? t.unknownGenre : genre;
+  return genre === UNKNOWN_GENRE ? t.unknownGenre : genre;
 }

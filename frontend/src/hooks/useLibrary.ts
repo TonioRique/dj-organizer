@@ -30,8 +30,15 @@ export function describe(job: Job): Notice {
     }
     case "analyze":
       return say((t) => t.notice.analyzed(job.result.analyzed), job.result.errors);
-    case "organize":
-      return say((t) => t.notice.moved(job.result.moved), job.result.errors);
+    case "organize": {
+      const { moved, moves, errors } = job.result;
+      // A few moves are worth naming one by one: the person sees what went where.
+      if (moves && moves.length > 0 && moves.length <= 5) {
+        const list = moves.map((m) => `${m.file} → ${m.folder}`).join(", ");
+        return say((t) => t.notice.movedTo(list), errors);
+      }
+      return say((t) => t.notice.moved(moved), errors);
+    }
     case "undo":
       return say((t) => t.notice.restored(job.result.restored), job.result.errors);
     case "export": {

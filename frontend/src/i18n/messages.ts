@@ -37,7 +37,7 @@ const en = {
 
   deck: {
     label: "Deck",
-    empty: "Nothing on the deck yet. Pick a track in the library or on the wheel.",
+    empty: "Nothing on the deck yet. Pick a track in the library.",
     play: "Play",
     pause: "Pause",
     cue: "Back to start",
@@ -52,6 +52,25 @@ const en = {
     cannotPlay: "This file cannot be played here. The browser does not read its format.",
     noSound: "This browser cannot play audio.",
     unknown: "unknown",
+    named: (n: number) => `Deck ${n}`,
+    playDeck: (n: number) => `Play deck ${n}`,
+    pauseDeck: (n: number) => `Pause deck ${n}`,
+    jogOf: (n: number, title: string, time: string, length: string) =>
+      `Jog wheel of deck ${n}, ${title}, ${time} of ${length}`,
+    equalizer: "Equalizer",
+    bands: ["Low", "Mid", "High"] as [string, string, string],
+    filter: "Filter",
+    bandOf: (band: string, n: number) => `${band} of deck ${n}`,
+    filterOf: (n: number) =>
+      `Filter of deck ${n}: turn left to cut the highs, right to cut the lows, the middle leaves it alone`,
+    volume: "Volume",
+    volumeOf: (n: number) => `Volume of deck ${n}`,
+  },
+
+  mixer: {
+    crossfader: "Crossfader",
+    crossfaderLabel: "Crossfader between deck 1 and deck 2",
+    note: "Drag to go from deck 1 to deck 2. A double click centres it.",
   },
 
   suggest: {
@@ -69,14 +88,25 @@ const en = {
     load: (title: string) => `Load ${title} on the deck. Hover to listen.`,
     idle: "No preview playing",
     muted: "Turn on the sound to listen",
-  },
-
-  wheel: {
-    label: "Camelot wheel. Hover a key to hear a track in it, click to load it on the deck.",
-    hint: "Camelot wheel: yellow is minor, lavender is major. Neighbours on the wheel mix. Hover a key to listen.",
-    key: (key: string, name: string, count: number, title: string | null) =>
-      `${key}, ${name}, ${en.tracks(count)}` +
-      (title ? `. Hover to hear ${title}, click to load it on the deck` : ""),
+    toDeck2: "Hover to listen. Click to load it on deck 2.",
+    stripTitle: (title: string) => `Mixes with ${title}, on deck 1`,
+    stripLead:
+      "Hover to listen. Click to load it on deck 2; with deck 2 open, a click changes its track.",
+    onDeck2: "On deck 2",
+    why: {
+      same: "same key",
+      up: "neighbour +1",
+      down: "neighbour −1",
+      brighter: "relative key",
+      darker: "relative key",
+    } satisfies Record<Move, string>,
+    energy: (energy: number) => `Energy ${energy}`,
+    loadTo2: (title: string, key: string, bpm: string) =>
+      `${title}, ${key}, ${bpm} BPM. Hover to listen, click to load it on deck 2`,
+    alreadyOn2: (title: string) => `${title}, already on deck 2`,
+    previewing: (title: string, meta: string) =>
+      `Preview: ${title}, ${meta}. Deck 1 is lower while it plays.`,
+    hoverHint: "Hover over a track to hear its preview.",
   },
 
   library: {
@@ -99,6 +129,9 @@ const en = {
     organize: "Organize by genre",
     export: "Export to USB",
     undo: "Undo organize",
+    loose: "Organize loose files",
+    looseHint: (count: number) =>
+      `Moves the ${en.files(count)} lying in the music folder itself into their genre folders, right away. Undo organize puts them back.`,
     undoHint: (count: number) => `Puts ${en.files(count)} back where they were`,
     stop: "Stop",
     problems: enCount("problem", "problems"),
@@ -228,6 +261,7 @@ const en = {
     },
     analyzed: (count: number) => `Analyzed ${en.tracks(count)}.`,
     moved: (count: number) => `Moved ${en.files(count)} into genre folders.`,
+    movedTo: (moves: string) => `Moved: ${moves}.`,
     restored: (count: number) => `Put ${en.files(count)} back.`,
     copied: (count: number, size: string, dest: string) =>
       `Copied ${en.files(count)} (${size}) to ${dest}. Eject the drive before unplugging it.`,
@@ -293,7 +327,7 @@ const pt: Messages = {
 
   deck: {
     label: "Deck",
-    empty: "Nada no deck ainda. Escolha uma faixa na biblioteca ou na roda.",
+    empty: "Nada no deck ainda. Escolha uma faixa na biblioteca.",
     play: "Tocar",
     pause: "Pausar",
     cue: "Voltar ao início",
@@ -307,6 +341,24 @@ const pt: Messages = {
     cannotPlay: "Este arquivo não toca aqui. O navegador não lê esse formato.",
     noSound: "Este navegador não consegue tocar áudio.",
     unknown: "desconhecido",
+    named: (n) => `Deck ${n}`,
+    playDeck: (n) => `Tocar o deck ${n}`,
+    pauseDeck: (n) => `Pausar o deck ${n}`,
+    jogOf: (n, title, time, length) => `Jog do deck ${n}, ${title}, ${time} de ${length}`,
+    equalizer: "Equalização",
+    bands: ["Graves", "Médios", "Agudos"],
+    filter: "Filtro",
+    bandOf: (band, n) => `${band} do deck ${n}`,
+    filterOf: (n) =>
+      `Filtro do deck ${n}: para a esquerda corta os agudos, para a direita corta os graves, no meio não mexe`,
+    volume: "Volume",
+    volumeOf: (n) => `Volume do deck ${n}`,
+  },
+
+  mixer: {
+    crossfader: "Crossfader",
+    crossfaderLabel: "Crossfader entre o deck 1 e o deck 2",
+    note: "Arraste para passar do deck 1 para o deck 2. Clique duas vezes para centralizar.",
   },
 
   suggest: {
@@ -324,15 +376,24 @@ const pt: Messages = {
     load: (title) => `Carregar ${title} no deck. Passe o mouse para ouvir.`,
     idle: "Nenhuma prévia tocando",
     muted: "Ligue o som para ouvir",
-  },
-
-  wheel: {
-    label:
-      "Roda Camelot. Passe o mouse em um tom para ouvir uma faixa nele, clique para levá-la ao deck.",
-    hint: "Roda Camelot: amarelo é tom menor, lavanda é maior. Vizinhos na roda combinam. Passe o mouse num tom para ouvir.",
-    key: (key, name, count, title) =>
-      `${key}, ${name}, ${pt.tracks(count)}` +
-      (title ? `. Passe o mouse para ouvir ${title}, clique para levá-la ao deck` : ""),
+    toDeck2: "Passe o mouse para ouvir. Clique para levar ao deck 2.",
+    stripTitle: (title) => `Combina com ${title}, do deck 1`,
+    stripLead:
+      "Passe o mouse para ouvir. Clique para levar ao deck 2; com o deck 2 aberto, o clique troca a faixa dele.",
+    onDeck2: "No deck 2",
+    why: {
+      same: "mesmo tom",
+      up: "vizinho +1",
+      down: "vizinho −1",
+      brighter: "tom relativo",
+      darker: "tom relativo",
+    },
+    energy: (energy) => `Energia ${energy}`,
+    loadTo2: (title, key, bpm) =>
+      `${title}, ${key}, ${bpm} BPM. Passe o mouse para ouvir, clique para levar ao deck 2`,
+    alreadyOn2: (title) => `${title}, já no deck 2`,
+    previewing: (title, meta) => `Prévia: ${title}, ${meta}. O deck 1 abaixa enquanto ela toca.`,
+    hoverHint: "Passe o mouse numa faixa para ouvir a prévia.",
   },
 
   library: {
@@ -355,6 +416,9 @@ const pt: Messages = {
     organize: "Organizar por gênero",
     export: "Exportar para USB",
     undo: "Desfazer organização",
+    loose: "Organizar soltas",
+    looseHint: (count) =>
+      `Move na hora ${count === 1 ? "o arquivo solto" : `os ${count} arquivos soltos`} na pasta de músicas para a pasta do gênero. Desfazer organização devolve.`,
     undoHint: (count) => `Devolve ${pt.files(count)} para onde estavam`,
     stop: "Parar",
     problems: ptCount("problema", "problemas"),
@@ -484,6 +548,7 @@ const pt: Messages = {
     },
     analyzed: (count) => `${pt.tracks(count)} analisadas.`,
     moved: (count) => `${pt.files(count)} movidos para as pastas de gênero.`,
+    movedTo: (moves) => `Movidos: ${moves}.`,
     restored: (count) => `${pt.files(count)} devolvidos.`,
     copied: (count, size, dest) =>
       `${pt.files(count)} copiados (${size}) para ${dest}. Ejete o pen drive antes de tirá-lo.`,

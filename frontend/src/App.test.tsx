@@ -27,7 +27,7 @@ const status = () => screen.getByRole("status");
 const button = (name: string | RegExp) => screen.getByRole("button", { name });
 const table = () => within(screen.getByRole("region", { name: /^(Tracks|Faixas)$/ }));
 const rows = () => table().getAllByRole("row").slice(1);
-const deck = () => within(screen.getByRole("region", { name: "Deck" }));
+const deck = (n = 1) => within(screen.getByRole("region", { name: `Deck ${n}` }));
 
 describe("language", () => {
   it("starts in English and switches every text to Portuguese, and back", async () => {
@@ -84,24 +84,77 @@ describe("language", () => {
 describe("deck", () => {
   it("starts with the slowest track and loads the one picked in the table", async () => {
     const user = await open();
-    expect(deck().getByRole("heading", { level: 1 })).toHaveTextContent("Corner Store Sunday");
+    expect(deck().getByRole("heading", { level: 2 })).toHaveTextContent("Corner Store Sunday");
 
     await user.click(button("Load Low Orbit on the deck"));
-    expect(deck().getByRole("heading", { level: 1 })).toHaveTextContent("Low Orbit");
+    expect(deck().getByRole("heading", { level: 2 })).toHaveTextContent("Low Orbit");
     expect(deck().getByText(/8A, A minor, 124 BPM, energy 5 of 10/)).toBeInTheDocument();
+    expect(deck().getByRole("slider", { name: /Jog wheel of deck 1, Low Orbit/ })).toBeTruthy();
     expect(button("Load Low Orbit on the deck")).toHaveAttribute("aria-current", "true");
   });
 
-  it("suggests tracks in neighbouring keys and loads one", async () => {
+  it("has the equalizer, the filter and the fader on the deck", async () => {
+    await open();
+    for (const name of ["Low of deck 1", "Mid of deck 1", "High of deck 1", "Volume of deck 1"]) {
+      expect(deck().getByRole("slider", { name })).toBeInTheDocument();
+    }
+    expect(deck().getByRole("slider", { name: /^Filter of deck 1/ })).toHaveValue("50");
+    expect(button("Play deck 1")).toHaveAttribute("aria-pressed", "false");
+  });
+
+  it("suggests at most three tracks that mix with deck 1, and says why", async () => {
     const user = await open();
     await user.click(button("Load Low Orbit on the deck"));
     const suggestions = within(screen.getByRole("complementary", { name: "Mixes with this one" }));
-    const picks = suggestions.getAllByRole("button", { name: /Hover to listen\.$/ });
+    const picks = suggestions.getAllByRole("button", { name: /click to load it on deck 2$/ });
     expect(picks.length).toBeGreaterThan(0);
-    expect(suggestions.getByText("Same key in major: brightens the mood")).toBeInTheDocument();
+    expect(picks.length).toBeLessThanOrEqual(3);
+    for (const pick of picks) {
+      const key = within(pick).getByText(/^\d+[AB]$/).textContent;
+      expect(["7A", "8A", "9A", "8B"]).toContain(key);
+    }
+    expect(suggestions.getAllByText(/same key|neighbour [+−]1|relative key/).length).toBe(
+      picks.length,
+    );
+  });
 
-    await user.click(picks[0]!);
-    expect(deck().getByRole("heading", { level: 1 })).not.toHaveTextContent("Low Orbit");
+  it("opens deck 2 with the mixer when a suggestion is clicked, and swaps it on the next", async () => {
+    const user = await open();
+    await user.click(button("Load Low Orbit on the deck"));
+    expect(screen.queryByRole("region", { name: "Deck 2" })).not.toBeInTheDocument();
+    const suggestions = within(screen.getByRole("complementary", { name: "Mixes with this one" }));
+    const [firstPick, secondPick] = suggestions.getAllByRole("button", {
+      name: /click to load it on deck 2$/,
+    });
+    const firstTitle = firstPick!.getAttribute("aria-label")!.split(",")[0]!;
+    await user.click(firstPick!);
+
+    expect(deck(2).getByRole("heading", { level: 2 })).toHaveTextContent(firstTitle);
+    expect(deck().getByRole("heading", { level: 2 })).toHaveTextContent("Low Orbit");
+    expect(
+      screen.getByRole("slider", { name: "Crossfader between deck 1 and deck 2" }),
+    ).toHaveValue("50");
+    // The suggestions now sit below both decks, still following deck 1.
+    const strip = within(screen.getByRole("region", { name: "Mixes with this one" }));
+    expect(strip.getByRole("heading", { name: "Mixes with Low Orbit, on deck 1" })).toBeTruthy();
+    const onDeck = strip.getByRole("button", { name: `${firstTitle}, already on deck 2` });
+    await user.hover(onDeck);
+    await new Promise((resolve) => setTimeout(resolve, 250));
+    expect(strip.queryByText(/^Preview:/)).not.toBeInTheDocument();
+
+    if (secondPick) {
+      const secondTitle = secondPick.getAttribute("aria-label")!.split(",")[0]!;
+      await user.click(strip.getByRole("button", { name: new RegExp(`^${secondTitle},`) }));
+      expect(deck(2).getByRole("heading", { level: 2 })).toHaveTextContent(secondTitle);
+    }
+  });
+
+  it("shows the genre in its own colour", async () => {
+    const user = await open();
+    await user.click(button("Load Low Orbit on the deck"));
+    const badge = deck().getByText(/^House$/i);
+    expect(badge).toHaveClass("genre-badge");
+    expect(badge).toHaveStyle({ background: "#fff0b3" });
   });
 
   it("filters to what mixes with the deck", async () => {
@@ -207,6 +260,34 @@ describe("library", () => {
   it("has no Browse button in the demo, which cannot open a picker", async () => {
     await open();
     expect(screen.queryByRole("button", { name: "Browse…" })).not.toBeInTheDocument();
+  });
+
+  it("moves the loose files at once and says where each went", async () => {
+    const api = createDemoApi(0);
+    const library = vi.fn(async () => {
+      const data = await api.library();
+      const [loose] = data.tracks.filter((track) => track.genre === "Techno");
+      return {
+        ...data,
+        tracks: data.tracks.map((track) =>
+          track.id === loose!.id ? { ...track, path: "Baby.mp3", inPlace: false } : track,
+        ),
+      };
+    });
+    const organizeLoose = vi.fn(async (): Promise<Job> => ({
+      id: 9,
+      done: 1,
+      total: 1,
+      current: "",
+      status: "done",
+      kind: "organize",
+      error: null,
+      result: { moved: 1, errors: [], moves: [{ file: "Baby.mp3", folder: "Techno" }] },
+    }));
+    const user = await open({ ...api, library, organizeLoose });
+    await user.click(button(/Organize loose files/));
+    expect(organizeLoose).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(status()).toHaveTextContent("Moved: Baby.mp3 → Techno."));
   });
 
   it("sets the volume and remembers it", async () => {

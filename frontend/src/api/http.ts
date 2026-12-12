@@ -71,6 +71,7 @@ export const httpApi: Api = {
   organizePlan: () => request("/api/organize"),
   organize: (planId) => request("/api/organize", { planId }),
   undoOrganize: () => request("/api/organize/undo", {}),
+  organizeLoose: () => request("/api/organize/loose", {}),
   drives: () => request("/api/drives"),
   exportPlan: (drive) => request("/api/export/plan", { drive }),
   export: (drive) => request("/api/export", { drive }),

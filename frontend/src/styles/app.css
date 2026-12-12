@@ -202,28 +202,68 @@ summary:focus-visible,
   background: var(--tomato);
 }
 
-/* ---- Stage: the deck and what mixes with it ---- */
+/* ---- Stage: the decks, the mixer and what mixes with deck 1 ---- */
 
 .stage {
   display: flex;
-  flex-wrap: wrap;
-  gap: clamp(24px, 4vw, 48px);
-  align-items: flex-start;
-  padding: clamp(18px, 3vw, 36px);
+  flex-direction: column;
+  gap: 28px;
+  padding: clamp(18px, 3vw, 32px);
   border-radius: 32px;
   background: var(--lavender-50);
 }
 
+/* One deck with the suggestions beside it; then deck 1, the mixer and deck 2. The columns
+   slide to their new widths while deck 2 arrives. */
+.stage-decks {
+  display: flex;
+  align-items: flex-start;
+}
+
+.stage-deck,
+.stage-mixer,
+.stage-side {
+  min-width: 0;
+  transition: flex-basis 0.56s cubic-bezier(0.65, 0, 0.25, 1);
+}
+
+.stage-deck {
+  flex: 0 0 60%;
+}
+
+.stage-mixer {
+  flex: 0 0 3%;
+  align-self: flex-end;
+  box-sizing: border-box;
+  padding: 0 14px;
+}
+
+.stage-side {
+  flex: 0 0 37%;
+}
+
+.stage[data-layout="two"] .stage-deck,
+.stage[data-layout="two"] .stage-side {
+  flex-basis: 41%;
+}
+
+.stage[data-layout="two"] .stage-mixer {
+  flex-basis: 18%;
+}
+
 .deck {
-  flex: 1 1 520px;
+  container-type: inline-size;
   min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 22px;
+  gap: 16px;
+}
+
+.deck[data-hidden] {
+  visibility: hidden;
 }
 
 .deck-empty {
-  align-self: stretch;
   justify-content: center;
   min-height: 280px;
   color: var(--ink-soft);
@@ -235,12 +275,26 @@ summary:focus-visible,
   aspect-ratio: 1.6 / 1;
 }
 
-.platter {
+.deck-jog {
   position: absolute;
   right: 0;
   top: 5%;
   width: 56%;
-  height: auto;
+  aspect-ratio: 1 / 1;
+}
+
+.deck-cover {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 62%;
+  aspect-ratio: 1 / 1;
+  display: flex;
+}
+
+.platter {
+  width: 100%;
+  height: 100%;
   display: block;
   touch-action: none;
   cursor: grab;
@@ -256,13 +310,6 @@ summary:focus-visible,
   border-radius: 50%;
 }
 
-.platter-progress {
-  fill: none;
-  stroke: var(--ink);
-  stroke-width: 3;
-  stroke-linecap: round;
-}
-
 .platter-vinyl {
   fill: var(--ink);
 }
@@ -270,22 +317,20 @@ summary:focus-visible,
 .platter-groove {
   fill: none;
   stroke: var(--groove);
+  stroke-width: 2;
 }
 
 .platter-label {
   fill: var(--lavender-200);
 }
 
-.platter-label[data-mode="A"] {
+.platter-label[data-mode="A"],
+[data-mode="A"] .platter-label {
   fill: var(--butter-200);
 }
 
 .platter-marker {
   fill: var(--butter-200);
-}
-
-.platter-spindle {
-  fill: var(--ink);
 }
 
 .platter-key,
@@ -331,12 +376,10 @@ summary:focus-visible,
 }
 
 .cover-large {
-  position: absolute;
-  left: 0;
-  top: 0;
-  width: 62%;
+  flex: 1;
+  width: auto;
   height: auto;
-  aspect-ratio: 1 / 1;
+  box-sizing: border-box;
   padding: 4.5%;
   place-items: stretch;
 }
@@ -352,7 +395,7 @@ summary:focus-visible,
 }
 
 .cover-large .cover-letters {
-  font-size: clamp(44px, 6vw, 80px);
+  font-size: clamp(36px, 14cqi, 80px);
   line-height: 1;
 }
 
@@ -370,13 +413,32 @@ summary:focus-visible,
   gap: 6px;
 }
 
-.deck-title h1 {
+.deck-title h2 {
   margin: 0;
   font-family: var(--display);
-  font-size: clamp(34px, 4.2vw, 54px);
+  font-size: clamp(24px, 7cqi, 50px);
   font-weight: 800;
-  line-height: 1;
+  line-height: 1.02;
   overflow-wrap: anywhere;
+}
+
+.deck-artist {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font-size: 15px;
+  color: var(--ink-soft);
+}
+
+.genre-badge {
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  white-space: nowrap;
 }
 
 .deck-note {
@@ -384,34 +446,406 @@ summary:focus-visible,
   color: var(--ink-soft);
 }
 
-.deck-artist {
-  font-size: 17px;
-  color: var(--ink-soft);
-}
-
-.deck-controls {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 14px 20px;
-}
-
-.deck-clock {
-  font-family: var(--display);
-  font-size: 28px;
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
-}
-
-.deck-clock span {
-  font-family: var(--text);
-  font-size: 14px;
-  font-weight: 400;
-  color: var(--ink-soft);
-}
-
 .deck-note[role="alert"] {
   color: var(--tomato-700);
+}
+
+/* The play button: a small record player. The needle drops and the light comes on. */
+.play-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 54px;
+  padding: 5px 16px 5px 6px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--butter-200);
+  color: var(--ink);
+  box-shadow:
+    inset 0 0 0 2px var(--butter-500),
+    0 6px 16px rgb(240 197 60 / 28%);
+  cursor: pointer;
+  transition:
+    background 0.25s,
+    box-shadow 0.25s,
+    transform 0.12s;
+}
+
+.play-button:hover {
+  background: var(--butter-300);
+}
+
+.play-button:active {
+  transform: scale(0.97);
+}
+
+.play-button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.play-button.on {
+  background: var(--ink);
+  box-shadow:
+    inset 0 0 0 2px var(--groove),
+    0 6px 18px rgb(25 27 41 / 25%);
+}
+
+.play-button svg {
+  display: block;
+  overflow: visible;
+}
+
+.play-platter {
+  transform-box: view-box;
+  transform-origin: 30px 30px;
+}
+
+.play-button.on .play-platter {
+  animation: spin 1.8s linear infinite;
+}
+
+.play-strobe circle {
+  fill: var(--lavender-400);
+  transition: fill 0.25s;
+}
+
+.play-button.on .play-strobe circle {
+  fill: var(--butter-300);
+}
+
+.play-arm {
+  transform-box: view-box;
+  transform-origin: 54px 6px;
+  transform: rotate(-32deg);
+  transition: transform 0.55s cubic-bezier(0.3, 0, 0.2, 1);
+}
+
+.play-button.on .play-arm {
+  transform: rotate(0deg);
+}
+
+.play-light {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--lavender-300);
+  transition:
+    background 0.25s,
+    box-shadow 0.25s;
+}
+
+.play-button.on .play-light {
+  background: var(--tomato);
+  box-shadow:
+    0 0 0 3px rgb(200 53 15 / 25%),
+    0 0 10px var(--tomato);
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* The channel: three equalizer knobs and the filter, together in the middle, and the fader. */
+.channel {
+  display: flex;
+  align-items: center;
+  gap: clamp(8px, 2.5cqi, 16px);
+  padding: 14px clamp(10px, 3cqi, 16px);
+  border-radius: 16px;
+  background: var(--white);
+}
+
+.channel-title {
+  flex: 0 0 auto;
+  max-width: 64px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink-soft);
+}
+
+/* The gaps shrink with the deck, so the four knobs always stay on one line. */
+.channel-knobs {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(6px, 3cqi, 18px);
+}
+
+.knob {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  width: 48px;
+  font-size: 12px;
+  color: var(--ink-soft);
+}
+
+.knob-ring {
+  fill: var(--lavender-100);
+}
+
+.knob-tip {
+  stroke: var(--butter-200);
+}
+
+.knob-filter {
+  margin-left: clamp(0px, 1cqi, 6px);
+  padding-left: clamp(6px, 2.5cqi, 14px);
+  border-left: 1px solid var(--lavender-200);
+}
+
+.knob-filter span {
+  color: var(--tomato);
+  font-weight: 700;
+}
+
+.knob-filter .knob-ring {
+  fill: var(--butter-200);
+}
+
+.knob-filter .knob-tip {
+  stroke: var(--tomato);
+}
+
+/* The real slider lies on top of the drawing, invisible: drag sideways to turn the knob. */
+.knob input {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 100%;
+  height: 44px;
+  margin: 0;
+  opacity: 0;
+  cursor: ew-resize;
+}
+
+.knob:has(input:focus-visible) svg {
+  outline: 3px solid var(--lavender-700);
+  outline-offset: 2px;
+  border-radius: 50%;
+}
+
+.fader {
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--ink-soft);
+}
+
+.fader-track {
+  position: relative;
+  display: block;
+  width: 34px;
+  height: 104px;
+  border-radius: 10px;
+  background: var(--lavender-50);
+}
+
+.fader input,
+.crossfader input {
+  appearance: none;
+  margin: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
+
+.fader input {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 92px;
+  height: 28px;
+  transform: translate(-50%, -50%) rotate(-90deg);
+}
+
+.fader input::-webkit-slider-runnable-track {
+  height: 4px;
+  border-radius: 2px;
+  background: var(--ink);
+}
+
+.fader input::-moz-range-track {
+  height: 4px;
+  border-radius: 2px;
+  background: var(--ink);
+}
+
+.fader input::-webkit-slider-thumb {
+  appearance: none;
+  width: 14px;
+  height: 28px;
+  margin-top: -12px;
+  border: 0;
+  border-radius: 4px;
+  background: var(--tomato);
+  box-shadow: inset 3px 0 0 var(--butter-200);
+}
+
+.fader input::-moz-range-thumb {
+  width: 14px;
+  height: 28px;
+  border: 0;
+  border-radius: 4px;
+  background: var(--tomato);
+  box-shadow: inset 3px 0 0 var(--butter-200);
+}
+
+/* ---- The mixer between the decks ---- */
+
+.mixer {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 14px 12px;
+  border-radius: 16px;
+  background: var(--white);
+  animation: mixer-in 0.3s ease-out 0.3s both;
+}
+
+.stage-mixer[data-pop] .mixer {
+  animation:
+    mixer-in 0.3s ease-out 0.3s both,
+    pop 0.7s ease-out 0.35s;
+}
+
+.crossfader {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink-soft);
+  text-align: center;
+}
+
+.crossfader-track {
+  display: block;
+  padding: 6px 8px;
+  border-radius: 10px;
+  background: var(--lavender-50);
+}
+
+.crossfader input {
+  width: 100%;
+  height: 26px;
+}
+
+.crossfader input::-webkit-slider-runnable-track {
+  height: 6px;
+  border-radius: 3px;
+  background: var(--lavender-300);
+}
+
+.crossfader input::-moz-range-track {
+  height: 6px;
+  border-radius: 3px;
+  background: var(--lavender-300);
+}
+
+.crossfader input::-webkit-slider-thumb {
+  appearance: none;
+  width: 16px;
+  height: 26px;
+  margin-top: -10px;
+  border: 0;
+  border-radius: 5px;
+  background: var(--ink);
+}
+
+.crossfader input::-moz-range-thumb {
+  width: 16px;
+  height: 26px;
+  border: 0;
+  border-radius: 5px;
+  background: var(--ink);
+}
+
+.mixer-ends {
+  display: flex;
+  justify-content: space-between;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.mixer-note {
+  font-size: 11px;
+  line-height: 1.35;
+  color: var(--ink-soft);
+  text-align: center;
+}
+
+@keyframes mixer-in {
+  from {
+    opacity: 0;
+    transform: scale(0.9);
+  }
+}
+
+@keyframes pop {
+  40% {
+    box-shadow: 0 0 0 6px var(--butter-300);
+  }
+}
+
+/* ---- Deck 2 arriving ---- */
+
+.deck[data-entrance="reveal"] .reveal {
+  animation: rise 0.5s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  animation-delay: var(--delay, 0ms);
+}
+
+.deck[data-entrance="enter"] {
+  animation: enter 0.5s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+}
+
+@keyframes enter {
+  from {
+    opacity: 0;
+    transform: translateY(48px);
+  }
+}
+
+/* What flies from the card to deck 2. Fixed, so it can cross the whole stage. */
+.flight-disc,
+.flight-cover {
+  position: fixed;
+  z-index: 20;
+  pointer-events: none;
+}
+
+.flight-disc svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.flight-cover {
+  display: flex;
+  border-radius: 6px;
+  box-shadow: 0 16px 34px rgb(25 27 41 / 28%);
+}
+
+.flight-cover .cover {
+  width: 100%;
+  height: 100%;
 }
 
 /* ---- Buttons ---- */
@@ -443,10 +877,6 @@ summary:focus-visible,
   background: var(--ink);
   color: var(--butter-200);
   font-weight: 700;
-  min-height: 50px;
-}
-
-.deck-controls .button-outline {
   min-height: 50px;
 }
 
@@ -508,12 +938,10 @@ summary:focus-visible,
   color: var(--lavender-700);
 }
 
-/* ---- What mixes with the deck ---- */
+/* ---- What mixes with deck 1 ---- */
 
 .suggest {
-  flex: 1 1 300px;
-  max-width: 420px;
-  min-width: 0;
+  box-sizing: border-box;
   display: flex;
   flex-direction: column;
   gap: 14px;
@@ -523,7 +951,6 @@ summary:focus-visible,
 }
 
 .suggest h2 {
-  margin: 0;
   font-family: var(--display);
   font-size: 22px;
   font-weight: 800;
@@ -532,6 +959,7 @@ summary:focus-visible,
 .suggest-lead,
 .suggest-none {
   font-size: 14px;
+  line-height: 1.5;
   color: var(--ink-soft);
 }
 
@@ -541,254 +969,295 @@ summary:focus-visible,
   list-style: none;
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 12px;
 }
 
-/* A small cover beside the title, centred on the title and the key and BPM line. */
 .suggestion {
-  display: grid;
-  grid-template-columns: 32px minmax(0, 1fr);
-  grid-template-rows: auto auto auto;
+  display: flex;
   align-items: center;
-  column-gap: 10px;
-  row-gap: 2px;
+  gap: 14px;
   width: 100%;
-  padding: 10px;
+  padding: 12px 14px;
   border: 1px solid var(--lavender-200);
-  border-radius: 14px;
+  border-radius: 16px;
   background: var(--white);
+  color: var(--ink);
   text-align: left;
   cursor: pointer;
+  overflow: hidden;
+  transition:
+    background-color 0.15s,
+    opacity 0.3s;
 }
 
-.suggestion:hover {
+.suggestion:hover,
+.suggestion[data-preview] {
   background: var(--butter-50);
 }
 
-.suggestion .cover {
-  grid-column: 1;
-  grid-row: 1 / 3;
-  width: 32px;
-  height: 32px;
+.suggestion[data-on-deck] {
+  opacity: 0.62;
+  cursor: default;
+}
+
+/* The cover with its record behind it: the record slides out on hover. */
+.suggestion-art {
+  position: relative;
+  flex: none;
+  display: block;
+  width: 72px;
+  height: 72px;
+  margin-right: 28px;
+}
+
+.suggestion-disc {
+  position: absolute;
+  top: 4%;
+  left: 4%;
+  width: 92%;
+  height: 92%;
+  display: block;
+  transition: transform 0.45s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.suggestion-disc svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.suggestion:hover .suggestion-disc,
+.suggestion:focus-visible .suggestion-disc,
+.suggestion[data-preview] .suggestion-disc {
+  transform: translateX(46%);
+}
+
+.suggestion[data-preview] .suggestion-disc svg {
+  animation: spin 1.8s linear infinite;
+}
+
+.suggestion[data-on-deck] .suggestion-disc {
+  transform: none;
+  opacity: 0;
+}
+
+.suggestion-cover {
+  position: absolute;
+  inset: 0;
+  display: block;
   border-radius: 6px;
+  overflow: hidden;
+  box-shadow: 0 6px 14px rgb(25 27 41 / 22%);
 }
 
-/* Its spans take their own places in the card's grid. */
+.suggestion-cover .cover {
+  width: 100%;
+  height: 100%;
+  border-radius: 0;
+}
+
 .suggestion-text {
-  display: contents;
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
 }
 
-.suggestion-title,
-.suggestion-meta {
-  grid-column: 2;
+.suggestion-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.suggestion-title {
+  flex: 1;
   min-width: 0;
+  font-size: 15px;
+  font-weight: 700;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.suggestion-title {
+.on-deck-badge {
+  flex: none;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: var(--ink);
+  color: var(--butter-200);
+  font-size: 12px;
   font-weight: 700;
 }
 
-.suggestion-meta {
+.suggestion-who {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
   font-size: 13px;
   color: var(--ink-soft);
 }
 
-.suggestion-move {
-  grid-column: 1 / -1;
-  grid-row: 3;
-  margin-top: 4px;
+.suggestion-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
   font-size: 12px;
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 8px;
+  border-radius: 999px;
+  background: var(--lavender-50);
+  color: var(--ink-soft);
+}
+
+.chip strong {
+  color: var(--ink);
+}
+
+.key-pill {
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+  background: var(--lavender-200);
   color: var(--lavender-700);
+}
+
+.key-pill[data-mode="A"] {
+  background: var(--butter-200);
+  color: var(--butter-900);
+}
+
+.chip-meter {
+  display: inline-block;
+  width: 32px;
+  height: 5px;
+  border-radius: 3px;
+  background: var(--lavender-100);
+}
+
+.chip-meter span {
+  display: block;
+  height: 5px;
+  border-radius: 3px;
+  background: var(--lavender-400);
+}
+
+/* Below both decks: three short cards in a row. */
+.suggest-strip {
+  padding: 0;
+  background: transparent;
+  animation: strip-in 0.5s cubic-bezier(0.2, 0.8, 0.2, 1) 0.1s both;
+}
+
+.suggest-strip-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px 16px;
+}
+
+.suggest-strip h3 {
+  font-family: var(--display);
+  font-size: 22px;
+  font-weight: 800;
+}
+
+.suggest-strip-head p {
+  font-size: 13px;
+  color: var(--ink-soft);
+}
+
+.suggest-strip .suggest-list {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.suggest-strip .suggestion {
+  padding: 10px 12px;
+}
+
+.suggest-strip .suggestion-art {
+  width: 48px;
+  height: 48px;
+  margin-right: 20px;
+}
+
+.suggest-strip .more {
+  display: none;
+}
+
+@keyframes strip-in {
+  from {
+    opacity: 0;
+    transform: translateY(-18px);
+  }
 }
 
 .preview {
-  min-height: 44px;
+  min-height: 28px;
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 10px;
   font-size: 13px;
-}
-
-.preview-idle {
+  line-height: 1.4;
   color: var(--ink-soft);
 }
 
+.preview strong {
+  color: var(--ink);
+}
+
 .preview-muted {
-  margin-left: auto;
   color: var(--lavender-700);
 }
 
-.eq {
+.eq-bars {
   display: inline-flex;
   align-items: flex-end;
   gap: 3px;
-  height: 20px;
+  height: 18px;
 }
 
-.eq i {
+.eq-bars i {
   width: 4px;
-  height: 5px;
+  height: 4px;
   border-radius: 2px;
   background: var(--tomato);
 }
 
-.eq[data-on] i {
+.eq-bars.on i {
   animation: eq 0.8s ease-in-out infinite;
 }
 
-.eq[data-on] i:nth-child(2) {
+.eq-bars i:nth-child(2) {
   animation-delay: -0.3s;
 }
 
-.eq[data-on] i:nth-child(3) {
+.eq-bars i:nth-child(3) {
   animation-delay: -0.55s;
 }
 
-.eq[data-on] i:nth-child(4) {
+.eq-bars i:nth-child(4) {
   animation-delay: -0.15s;
 }
 
 @keyframes eq {
   0%,
   100% {
-    height: 5px;
+    height: 4px;
   }
   50% {
-    height: 20px;
+    height: 18px;
   }
-}
-
-.suggest-wheel {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 16px;
-  padding-top: 14px;
-  border-top: 1px solid var(--lavender-100);
-}
-
-.suggest-wheel p {
-  flex: 1 1 140px;
-  font-size: 13px;
-  color: var(--ink-soft);
-}
-
-/* ---- Camelot wheel ---- */
-
-.wheel {
-  flex: none;
-  width: 176px;
-  height: 176px;
-  display: block;
-}
-
-.wheel-key {
-  cursor: pointer;
-  outline: none;
-}
-
-.wheel-key[data-empty] {
-  cursor: default;
-}
-
-.wheel-key-fill {
-  stroke: var(--white);
-  stroke-width: 4;
-}
-
-.wheel-key[data-mode="A"] .wheel-key-fill {
-  fill: var(--butter-100);
-}
-.wheel-key[data-mode="B"] .wheel-key-fill {
-  fill: #efe9ff;
-}
-.wheel-key[data-mode="A"][data-state="compatible"] .wheel-key-fill {
-  fill: var(--butter-300);
-}
-.wheel-key[data-mode="B"][data-state="compatible"] .wheel-key-fill {
-  fill: var(--lavender-300);
-}
-.wheel-key[data-mode="A"][data-state="hover"] .wheel-key-fill {
-  fill: var(--butter-500);
-}
-.wheel-key[data-mode="B"][data-state="hover"] .wheel-key-fill {
-  fill: var(--lavender-400);
-}
-.wheel-key[data-state="loaded"] .wheel-key-fill {
-  fill: var(--tomato);
-}
-
-.wheel-key:focus-visible .wheel-key-fill {
-  stroke: var(--ink);
-}
-
-.wheel-key-glow {
-  fill: var(--tomato);
-  opacity: 0;
-}
-
-.wheel-key[data-state="hover"] .wheel-key-glow {
-  opacity: 1;
-}
-
-.wheel-key-glow[data-pulse] {
-  animation: pulse 1.1s ease-in-out infinite;
-}
-
-@keyframes pulse {
-  0%,
-  100% {
-    opacity: 0.35;
-  }
-  50% {
-    opacity: 1;
-  }
-}
-
-.wheel-key-name {
-  font-size: 26px;
-  font-weight: 700;
-  text-anchor: middle;
-  dominant-baseline: central;
-  pointer-events: none;
-}
-
-.wheel-key[data-mode="A"] .wheel-key-name {
-  fill: var(--butter-900);
-}
-.wheel-key[data-mode="B"] .wheel-key-name {
-  fill: var(--lavender-700);
-}
-.wheel-key[data-mode="A"][data-state="compatible"] .wheel-key-name {
-  fill: var(--butter-800);
-}
-.wheel-key[data-mode="B"][data-state="compatible"] .wheel-key-name {
-  fill: var(--lavender-800);
-}
-.wheel-key[data-state="hover"] .wheel-key-name {
-  fill: var(--ink);
-}
-.wheel-key[data-state="loaded"] .wheel-key-name {
-  fill: var(--white);
-}
-.wheel-key[data-empty] .wheel-key-name {
-  opacity: 0.45;
-}
-
-.wheel-hub {
-  fill: var(--white);
-}
-
-.wheel-hub-key {
-  font-family: var(--display);
-  font-size: 46px;
-  font-weight: 800;
-  fill: var(--ink);
-  text-anchor: middle;
-  dominant-baseline: central;
 }
 
 /* ---- Library ---- */
@@ -1460,12 +1929,33 @@ progress::-moz-progress-bar {
 
 /* ---- Small screens and reduced motion ---- */
 
+@media (max-width: 900px) {
+  /* The decks and the mixer stack: no sideways scrolling on a narrow screen. */
+  .stage-decks {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 24px;
+  }
+  .stage-deck,
+  .stage-mixer,
+  .stage-side,
+  .stage[data-layout="two"] .stage-deck,
+  .stage[data-layout="two"] .stage-mixer,
+  .stage[data-layout="two"] .stage-side {
+    flex-basis: auto;
+    padding: 0;
+  }
+  .stage[data-layout="two"] .stage-mixer {
+    order: 3;
+  }
+  .suggest-strip .suggest-list {
+    grid-template-columns: 1fr;
+  }
+}
+
 @media (max-width: 720px) {
   .stage {
     border-radius: 24px;
-  }
-  .suggest {
-    max-width: none;
   }
   .count {
     margin-left: 0;
@@ -1476,8 +1966,14 @@ progress::-moz-progress-bar {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .eq[data-on] i,
-  .wheel-key-glow[data-pulse] {
+  .eq-bars.on i,
+  .play-button.on .play-platter,
+  .suggestion[data-preview] .suggestion-disc svg {
     animation: none;
+  }
+  .stage-deck,
+  .stage-mixer,
+  .stage-side {
+    transition: none;
   }
 }

@@ -1,31 +1,75 @@
 import { describe, expect, it } from "vitest";
 import { createDemoApi } from "../demo/api";
 import { sampleTracks } from "../demo/sample-library";
-import { Player } from "./player";
+import { bandGain, crossfadeGains, filterCutoffs, Player } from "./player";
 
 const [first, second, third] = sampleTracks();
 
 describe("Player", () => {
-  it("previews on hover while the deck is stopped", () => {
+  it("previews on hover, also while deck 1 plays", () => {
     const player = new Player(createDemoApi(0));
-    player.load(first!);
+    player.decks[0].load(first!);
+    player.decks[0].togglePlay();
+    expect(player.getState().decks[0].playing).toBe(true);
+
     player.hover(second!);
     expect(player.getState().previewId).toBe(second!.id);
     player.leave(second!);
     expect(player.getState().previewId).toBeNull();
+    player.dispose();
   });
 
-  it("does not preview on hover while the deck plays, and a click keeps it playing", () => {
+  it("keeps the two decks apart", () => {
     const player = new Player(createDemoApi(0));
-    player.load(first!);
-    player.togglePlay();
-    expect(player.getState().playing).toBe(true);
+    player.decks[0].load(first!);
+    player.decks[1].load(second!, true);
+    player.decks[1].setBand(0, 0);
+    player.decks[1].setFader(0.3);
+    const [one, two] = player.getState().decks;
+    expect([one.trackId, two.trackId]).toEqual([first!.id, second!.id]);
+    expect(one.eq).toEqual([0.5, 0.5, 0.5]);
+    expect(two.eq).toEqual([0, 0.5, 0.5]);
+    expect([one.fader, two.fader]).toEqual([0.8, 0.3]);
+  });
 
-    player.hover(second!);
-    expect(player.getState().previewId).toBeNull();
-
-    player.load(third!, true);
-    expect(player.getState()).toMatchObject({ deckId: third!.id, playing: true });
+  it("goes on playing with the new track when another is picked while it plays", () => {
+    const player = new Player(createDemoApi(0));
+    player.decks[1].load(second!, true);
+    player.decks[1].togglePlay();
+    player.decks[1].load(third!, true);
+    expect(player.getState().decks[1]).toMatchObject({ trackId: third!.id, playing: true });
     player.dispose();
+  });
+
+  it("snaps the filter to the middle near it", () => {
+    const player = new Player(createDemoApi(0));
+    player.decks[0].setFilter(0.02);
+    expect(player.getState().decks[0].filter).toBe(0);
+    player.decks[0].setFilter(-0.5);
+    expect(player.getState().decks[0].filter).toBe(-0.5);
+  });
+});
+
+describe("the mixer's curves", () => {
+  it("leaves the sound alone in the middle of each knob", () => {
+    expect(bandGain(0.5)).toBe(0);
+    expect(bandGain(1)).toBe(6);
+    expect(bandGain(0)).toBeLessThan(-24);
+    expect(filterCutoffs(0)).toEqual({ lowpass: 20000, highpass: 20 });
+  });
+
+  it("cuts the highs to the left and the lows to the right", () => {
+    expect(filterCutoffs(-1).lowpass).toBeCloseTo(200);
+    expect(filterCutoffs(-1).highpass).toBe(20);
+    expect(filterCutoffs(1).highpass).toBeCloseTo(6000);
+    expect(filterCutoffs(1).lowpass).toBe(20000);
+  });
+
+  it("plays both decks in full in the middle of the crossfader, and only deck 1 alone", () => {
+    expect(crossfadeGains(0.5, true)).toEqual([1, 1]);
+    expect(crossfadeGains(0, true)).toEqual([1, 0]);
+    expect(crossfadeGains(1, true)).toEqual([0, 1]);
+    expect(crossfadeGains(0.75, true)).toEqual([0.5, 1]);
+    expect(crossfadeGains(1, false)).toEqual([1, 0]);
   });
 });

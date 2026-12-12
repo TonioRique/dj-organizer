@@ -1,17 +1,16 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Player, usePlayer } from "./audio/player";
-import { Deck } from "./components/Deck";
 import { ExportDialog } from "./components/ExportDialog";
 import { Filters } from "./components/Filters";
 import { LibraryTable } from "./components/LibraryTable";
 import { OrganizeDialog } from "./components/OrganizeDialog";
-import { Suggestions } from "./components/Suggestions";
+import { Stage } from "./components/Stage";
+import { UNKNOWN_GENRE } from "./lib/genres";
 import { useLibrary } from "./hooks/useLibrary";
 import { useI18n } from "./i18n/I18n";
 import { fileProblemText } from "./i18n/text";
 import type { Language } from "./lib/camelot";
 import {
-  countByKey,
   EMPTY_FILTERS,
   filterTracks,
   genresOf,
@@ -44,7 +43,6 @@ export function App({ api, footer }: Props) {
   const folder = typedFolder ?? root;
   const filtered = useMemo(() => filterTracks(tracks, filters), [tracks, filters]);
   const rows = useMemo(() => sortTracks(filtered, sort), [filtered, sort]);
-  const counts = useMemo(() => countByKey(tracks), [tracks]);
   const genres = useMemo(() => genresOf(tracks), [tracks]);
   const knownGenres = useMemo(
     () => [...new Set([...genres, ...library.genres])].sort((a, b) => a.localeCompare(b)),
@@ -58,10 +56,14 @@ export function App({ api, footer }: Props) {
   // Closing the notice hides it for these tracks; it comes back when the list changes.
   const pendingKey = pending.map((track) => track.id).join(",");
   const [hiddenFor, setHiddenFor] = useState<string | null>(null);
+  // Files right in the music folder, with a genre to go to: "Organize loose files" moves them.
+  const loose = tracks.filter(
+    (track) => !track.path.includes("/") && !track.inPlace && track.genre !== UNKNOWN_GENRE,
+  ).length;
   const busy = job !== null || !loaded;
   const empty = busy || tracks.length === 0;
 
-  useEffect(() => player.load(deck), [player, deck]);
+  useEffect(() => player.decks[0].load(deck), [player, deck]);
   useEffect(() => player.dispose, [player]);
 
   /** Picks the folder in the system dialog; the user still presses Scan to read it. */
@@ -81,7 +83,7 @@ export function App({ api, footer }: Props) {
   function load(track: Track) {
     setDeckId(track.id);
     player.stopPreview();
-    player.load(track, true);
+    player.decks[0].load(track, true);
     // "Only what mixes with the deck" follows the deck.
     setFilters((f) => (f.compatibleWith ? { ...f, compatibleWith: track.key } : f));
   }
@@ -145,17 +147,7 @@ export function App({ api, footer }: Props) {
         </div>
       </header>
 
-      <div className="stage">
-        <Deck api={api} player={player} track={deck} />
-        <Suggestions
-          api={api}
-          player={player}
-          tracks={tracks}
-          counts={counts}
-          deck={deck}
-          onLoad={load}
-        />
-      </div>
+      <Stage api={api} player={player} tracks={tracks} deck={deck} />
 
       <section className="library" aria-labelledby="library-title">
         <div className="library-head">
@@ -202,6 +194,18 @@ export function App({ api, footer }: Props) {
             </button>
           </form>
           <nav className="actions" aria-label={t.library.actions}>
+            {loose > 0 && (
+              <button
+                type="button"
+                className="button button-outline"
+                onClick={() => void run(api.organizeLoose)}
+                disabled={busy}
+                title={t.library.looseHint(loose)}
+              >
+                {t.library.loose}
+                <span className="badge">{loose}</span>
+              </button>
+            )}
             <button
               type="button"
               className="button button-outline"

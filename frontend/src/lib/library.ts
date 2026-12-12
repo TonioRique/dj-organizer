@@ -1,4 +1,4 @@
-import { compatibleKeys, type CamelotKey } from "./camelot";
+import { compatibleKeys, moveBetween, type CamelotKey, type Move } from "./camelot";
 import type { Track } from "./types";
 
 export type Filters = {
@@ -92,14 +92,6 @@ export function genresOf(tracks: Track[]): string[] {
   return [...new Set(tracks.map((track) => track.genre))].sort((a, b) => a.localeCompare(b));
 }
 
-export function countByKey(tracks: Track[]): Map<string, number> {
-  const counts = new Map<string, number>();
-  for (const track of tracks) {
-    if (track.key) counts.set(track.key, (counts.get(track.key) ?? 0) + 1);
-  }
-  return counts;
-}
-
 export function folderOf(path: string): string {
   const index = path.lastIndexOf("/");
   return index === -1 ? "" : path.slice(0, index);
@@ -117,21 +109,43 @@ export function needsAnalysis(track: Track): boolean {
   );
 }
 
+/** BPM further apart than this, in percent, does not mix without a pitch change. */
+export const BPM_RANGE = 6;
+export const MAX_SUGGESTIONS = 3;
+
+export type Suggestion = {
+  track: Track;
+  /** How its key relates to the deck's. */
+  move: Move;
+  /** Its BPM against the deck's, in percent. */
+  bpmDiff: number;
+};
+
 /**
- * The track to play for a key: the one closest in tempo to the deck, so that a preview or a
- * suggestion is something that could really be mixed. Never the track already on the deck.
+ * What mixes with the track on the deck: the same key, one step around the wheel or the
+ * relative key, at most 6 % away in BPM. Same key first, then the neighbours, each by the
+ * closest energy. At most three; the deck's own track is never one of them.
  */
-export function trackForKey(tracks: Track[], key: CamelotKey, deck: Track | null): Track | null {
-  let best: Track | null = null;
-  let bestDistance = Number.POSITIVE_INFINITY;
+export function suggestionsFor(tracks: Track[], deck: Track | null): Suggestion[] {
+  if (!deck?.key || deck.bpm === null) return [];
+  const result: Suggestion[] = [];
   for (const track of tracks) {
-    if (track.key !== key || track.id === deck?.id) continue;
-    const distance =
-      deck?.bpm != null && track.bpm !== null ? Math.abs(track.bpm - deck.bpm) : 1000;
-    if (distance < bestDistance) {
-      best = track;
-      bestDistance = distance;
-    }
+    if (track.id === deck.id || !track.key || track.bpm === null) continue;
+    const move = moveBetween(deck.key, track.key);
+    if (!move) continue;
+    const bpmDiff = ((track.bpm - deck.bpm) / deck.bpm) * 100;
+    if (Math.abs(bpmDiff) > BPM_RANGE + 1e-9) continue;
+    result.push({ track, move, bpmDiff });
   }
-  return best;
+  const energyGap = (track: Track) =>
+    deck.energy === null || track.energy === null ? 99 : Math.abs(track.energy - deck.energy);
+  return result
+    .sort(
+      (a, b) =>
+        Number(a.move !== "same") - Number(b.move !== "same") ||
+        energyGap(a.track) - energyGap(b.track) ||
+        Math.abs(a.bpmDiff) - Math.abs(b.bpmDiff) ||
+        a.track.title.localeCompare(b.track.title),
+    )
+    .slice(0, MAX_SUGGESTIONS);
 }

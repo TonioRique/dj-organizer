@@ -195,6 +195,22 @@ export function createDemoApi(stepMs = 60): Api {
         return { moved: moves.length, errors: [] };
       });
     },
+    organizeLoose: async () => {
+      const moves = planMoves().filter(
+        (m) => !m.from.includes("/") && !m.to.startsWith("Unknown Genre/"),
+      );
+      return start("organize", moves.length, () => {
+        save({ tracks: move(moves), lastMoves: moves });
+        return {
+          moved: moves.length,
+          errors: [],
+          moves: moves.map((m) => ({
+            file: m.from,
+            folder: m.to.slice(0, m.to.lastIndexOf("/")),
+          })),
+        };
+      });
+    },
     undoOrganize: async () => {
       const moves = state.lastMoves;
       return start("undo", moves.length, () => {

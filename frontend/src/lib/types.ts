@@ -87,7 +87,8 @@ export type FileProblem = { file: string; code: string; message: string };
 type JobResults = {
   scan: { total: number; added: number; updated: number; moved: number; removed: number };
   analyze: { total: number; analyzed: number; errors: FileProblem[] };
-  organize: { moved: number; errors: FileProblem[] };
+  /** `moves` says where each moved file went: its name and its folder under the music folder. */
+  organize: { moved: number; errors: FileProblem[]; moves?: { file: string; folder: string }[] };
   undo: { restored: number; errors: FileProblem[] };
   export: { copied: number; bytes: number; errors: FileProblem[]; dest: string };
 };
@@ -112,6 +113,8 @@ export type Api = {
   updateTrack(id: string, changes: TrackChanges): Promise<Library>;
   organizePlan(): Promise<OrganizePlan>;
   organize(planId: string): Promise<Job>;
+  /** Moves the files lying in the music folder itself into their genre folders, at once. */
+  organizeLoose(): Promise<Job>;
   undoOrganize(): Promise<Job>;
   drives(): Promise<Drive[]>;
   exportPlan(serial: string): Promise<ExportPlan>;

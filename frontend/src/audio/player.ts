@@ -10,26 +10,48 @@ import { renderLoop } from "./synth";
 const TURN = 1.8;
 const NOMINAL = (2 * Math.PI) / TURN;
 const PREVIEW_MS = 7000;
-/** Passing the mouse over the wheel should not start a dozen downloads. */
-const HOVER_MS = 150;
+/** The mouse has to rest on a track this long before its preview starts. */
+const HOVER_MS = 200;
+/** How loud the decks stay while a preview plays over them. */
+const DUCKED = 0.2;
 /** Scratching back plays a reversed copy of this much audio before the hand. */
 const REVERSE_SECONDS = 30;
 /** Where a preview of a real track starts: past most intros. */
 const PREVIEW_AT = 0.35;
 
-export type PlayerState = {
-  soundOn: boolean;
-  deckId: string | null;
+export type DeckIndex = 0 | 1;
+
+/** The three bands of a deck's equalizer, bass first. */
+export type Band = 0 | 1 | 2;
+
+export type DeckState = {
+  trackId: string | null;
   status: "idle" | "loading" | "ready" | "error";
-  error: "format" | "nosound" | null;
+  /** The browser could not decode this file. */
+  error: boolean;
   playing: boolean;
   grabbed: boolean;
   /** Seconds into the track. */
   position: number;
   /** Seconds; 0 while unknown. */
   length: number;
-  /** 0 to 1, for the deck and the previews alike. Kept in this browser. */
+  /** Each band from 0 (cut) to 1 (boost); 0.5 leaves it as it is. */
+  eq: [number, number, number];
+  /** -1 cuts the highs, 1 cuts the lows, 0 leaves the sound alone. */
+  filter: number;
+  /** The channel fader, 0 to 1. */
+  fader: number;
+};
+
+export type PlayerState = {
+  soundOn: boolean;
+  /** The browser has no Web Audio at all. */
+  noSound: boolean;
+  /** 0 to 1, for everything that plays. Kept in this browser. */
   volume: number;
+  /** 0 is all deck 1, 1 is all deck 2; both play in full in the middle. */
+  crossfader: number;
+  decks: [DeckState, DeckState];
   previewId: string | null;
   /** True while the preview is actually making sound. */
   audible: boolean;
@@ -56,8 +78,21 @@ type Preview = {
   timer?: ReturnType<typeof setTimeout>;
 };
 
+type Chain = {
+  input: GainNode;
+  bands: [BiquadFilterNode, BiquadFilterNode, BiquadFilterNode];
+  lowpass: BiquadFilterNode;
+  highpass: BiquadFilterNode;
+  fader: GainNode;
+  cross: GainNode;
+};
+
 function approach(current: number, target: number, dt: number, tau: number): number {
   return target + (current - target) * Math.exp(-dt / tau);
+}
+
+function clamp(value: number, low: number, high: number): number {
+  return Math.min(high, Math.max(low, value));
 }
 
 function reverse(buffer: AudioBuffer, from: number, to: number): AudioBuffer {
@@ -77,6 +112,26 @@ function reverse(buffer: AudioBuffer, from: number, to: number): AudioBuffer {
   return result;
 }
 
+/** A knob turned all the way down nearly kills the band; all the way up adds 6 dB. */
+export function bandGain(value: number): number {
+  return value >= 0.5 ? (value - 0.5) * 12 : (0.5 - value) * -52;
+}
+
+/** Cutoffs for the filter knob: the low-pass falls from 20 kHz, the high-pass rises from 20 Hz. */
+export function filterCutoffs(value: number): { lowpass: number; highpass: number } {
+  const amount = Math.abs(value);
+  return {
+    lowpass: value < 0 ? 20000 * Math.pow(200 / 20000, amount) : 20000,
+    highpass: value > 0 ? 20 * Math.pow(6000 / 20, amount) : 20,
+  };
+}
+
+/** The mixer's crossfader: each side plays in full up to the middle, then fades out. */
+export function crossfadeGains(position: number, twoDecks: boolean): [number, number] {
+  if (!twoDecks) return [1, 0];
+  return [Math.min(1, 2 * (1 - position)), Math.min(1, 2 * position)];
+}
+
 const VOLUME_KEY = "dj-organizer:volume";
 /** Quieter than full scale: tracks are mastered loud, and this plays next to other apps. */
 const DEFAULT_VOLUME = 0.5;
@@ -84,39 +139,47 @@ const DEFAULT_VOLUME = 0.5;
 function savedVolume(): number {
   try {
     const value = Number.parseFloat(localStorage.getItem(VOLUME_KEY) ?? "");
-    return Number.isFinite(value) ? Math.min(1, Math.max(0, value)) : DEFAULT_VOLUME;
+    return Number.isFinite(value) ? clamp(value, 0, 1) : DEFAULT_VOLUME;
   } catch {
     return DEFAULT_VOLUME;
   }
 }
 
-const INITIAL: Omit<PlayerState, "volume"> = {
-  soundOn: false,
-  deckId: null,
+const EMPTY_DECK: DeckState = {
+  trackId: null,
   status: "idle",
-  error: null,
+  error: false,
   playing: false,
   grabbed: false,
   position: 0,
   length: 0,
-  previewId: null,
-  audible: false,
+  eq: [0.5, 0.5, 0.5],
+  filter: 0,
+  fader: 0.8,
 };
 
-/**
- * The deck and the previews. It lives outside React so the clock, which moves ten times a
- * second, only redraws what shows it.
- */
-export class Player {
-  private state: PlayerState = { ...INITIAL, volume: savedVolume() };
-  private readonly listeners = new Set<() => void>();
-  private ctx: AudioContext | null = null;
-  private master: GainNode | null = null;
-  private deckBus: GainNode | null = null;
+/** What a deck needs from the mixer around it. */
+interface Mixer {
+  context(): AudioContext | null;
+  /** True once the sound was turned on: only then may a deck start downloading. */
+  hasContext(): boolean;
+  /** This deck's level from the crossfader. */
+  crossGain(index: DeckIndex): number;
+  soundUp(): boolean;
+  soundOn(): boolean;
+  bus(): GainNode | null;
+  update(index: DeckIndex, patch: Partial<DeckState>): void;
+  state(index: DeckIndex): DeckState;
+  stopPreview(): void;
+}
+
+/** One deck: its record, its audio and its channel on the mixer. */
+export class DeckPlayer {
   private track: Track | null = null;
   private loaded: Loaded | null = null;
   private pending: { id: string; promise: Promise<void> } | null = null;
   private source: { node: AudioBufferSourceNode; gain: GainNode } | null = null;
+  private chain: Chain | null = null;
   private direction = 0;
   private motion: Motion = {
     angle: 0,
@@ -131,89 +194,26 @@ export class Player {
   private frame = 0;
   private last = 0;
   private platter: SVGGElement | null = null;
-  private preview: Preview | null = null;
-  private hoverTimer: ReturnType<typeof setTimeout> | undefined;
 
-  constructor(private readonly api: Api) {}
+  constructor(
+    readonly index: DeckIndex,
+    private readonly api: Api,
+    private readonly mixer: Mixer,
+  ) {}
 
-  subscribe = (listener: () => void) => {
-    this.listeners.add(listener);
-    return () => void this.listeners.delete(listener);
-  };
-
-  getState = () => this.state;
-
-  private set(patch: Partial<PlayerState>) {
-    const next = { ...this.state, ...patch };
-    const changed = (Object.keys(patch) as (keyof PlayerState)[]).some(
-      (key) => next[key] !== this.state[key],
-    );
-    if (!changed) return;
-    this.state = next;
-    for (const listener of this.listeners) listener();
+  private get state(): DeckState {
+    return this.mixer.state(this.index);
   }
 
-  // ---- Sound ----
-
-  private context(): AudioContext | null {
-    if (!this.ctx) {
-      const Context =
-        typeof window === "undefined"
-          ? undefined
-          : (window.AudioContext ??
-            (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext);
-      if (!Context) return null;
-      this.ctx = new Context();
-      this.master = this.ctx.createGain();
-      this.master.gain.value = this.state.volume;
-      this.master.connect(this.ctx.destination);
-      this.deckBus = this.ctx.createGain();
-      this.deckBus.connect(this.master);
-    }
-    if (this.ctx.state === "suspended") void this.ctx.resume();
-    return this.ctx;
+  private set(patch: Partial<DeckState>) {
+    this.mixer.update(this.index, patch);
   }
-
-  /** Called from a click: browsers only allow sound after the person did something. */
-  private soundUp(): boolean {
-    if (!this.context()) {
-      this.set({ error: "nosound" });
-      return false;
-    }
-    this.set({ soundOn: true });
-    return true;
-  }
-
-  setVolume = (volume: number) => {
-    const value = Math.min(1, Math.max(0, volume));
-    this.set({ volume: value });
-    if (this.ctx && this.master)
-      this.master.gain.setTargetAtTime(value, this.ctx.currentTime, 0.02);
-    if (this.preview?.audio) this.preview.audio.volume = value;
-    try {
-      localStorage.setItem(VOLUME_KEY, String(value));
-    } catch {
-      // Private mode: the volume lasts until the page is closed.
-    }
-  };
-
-  toggleSound = () => {
-    if (this.state.soundOn) {
-      this.stopPreview();
-      this.stopSource();
-      this.set({ soundOn: false });
-      return;
-    }
-    if (this.soundUp()) void this.prepare();
-  };
-
-  // ---- The deck ----
 
   /** Puts a track on the deck. `byHand` is a click, which also turns the sound on. */
   load = (track: Track | null, byHand = false) => {
     // Picking another track while one plays goes on playing, with the new one.
     const keepPlaying = byHand && this.state.playing;
-    if (byHand) this.soundUp();
+    if (byHand) this.mixer.soundUp();
     if (track?.id === this.track?.id) {
       if (byHand) void this.prepare();
       return;
@@ -224,25 +224,30 @@ export class Player {
     Object.assign(this.motion, { angle: 0, velocity: 0, hand: 0, grabbed: false });
     this.paint();
     this.set({
-      deckId: track?.id ?? null,
+      trackId: track?.id ?? null,
       status: "idle",
-      error: null,
+      error: false,
       playing: false,
       grabbed: false,
       position: 0,
       length: track?.duration ?? 0,
     });
-    if (this.ctx) void this.prepare();
+    if (this.mixer.hasContext()) void this.prepare();
     if (keepPlaying && track) {
       this.set({ playing: true });
       this.run();
     }
   };
 
+  /** The sound came on: get the track ready. */
+  wake() {
+    if (this.track) void this.prepare();
+  }
+
   /** Fetches and decodes the track on the deck, once. */
   private prepare(): Promise<void> {
     const track = this.track;
-    const ctx = this.ctx;
+    const ctx = this.mixer.context();
     if (!track || !ctx || this.loaded?.id === track.id) return Promise.resolve();
     if (this.pending?.id === track.id) return this.pending.promise;
     this.set({ status: "loading" });
@@ -254,7 +259,7 @@ export class Player {
       },
       () => {
         if (this.track?.id !== track.id) return;
-        this.set({ status: "error", error: "format", playing: false });
+        this.set({ status: "error", error: true, playing: false });
       },
     );
     this.pending = { id: track.id, promise };
@@ -281,13 +286,12 @@ export class Player {
 
   togglePlay = () => {
     if (!this.track || this.state.status === "error") return;
-    this.soundUp();
+    this.mixer.soundUp();
     void this.prepare();
     const { length, position } = this.state;
     if (!this.state.playing && !this.loaded?.loop && length > 0 && position >= length - 0.05) {
       this.cue();
     }
-    if (!this.state.playing) this.stopPreview();
     this.set({ playing: !this.state.playing });
     this.run();
   };
@@ -304,6 +308,81 @@ export class Player {
     this.paint();
   };
 
+  // ---- The channel: equalizer, filter and fader ----
+
+  /** Builds this deck's channel strip the first time it has sound to carry. */
+  private channel(): Chain | null {
+    if (this.chain) return this.chain;
+    const ctx = this.mixer.context();
+    const bus = this.mixer.bus();
+    if (!ctx || !bus) return null;
+    const input = ctx.createGain();
+    const band = (type: BiquadFilterType, frequency: number) => {
+      const node = ctx.createBiquadFilter();
+      node.type = type;
+      node.frequency.value = frequency;
+      return node;
+    };
+    const bands: Chain["bands"] = [
+      band("lowshelf", 250),
+      band("peaking", 1000),
+      band("highshelf", 4000),
+    ];
+    const lowpass = band("lowpass", 20000);
+    const highpass = band("highpass", 20);
+    const fader = ctx.createGain();
+    const cross = ctx.createGain();
+    input
+      .connect(bands[0])
+      .connect(bands[1])
+      .connect(bands[2])
+      .connect(lowpass)
+      .connect(highpass)
+      .connect(fader)
+      .connect(cross)
+      .connect(bus);
+    this.chain = { input, bands, lowpass, highpass, fader, cross };
+    this.applyChannel();
+    return this.chain;
+  }
+
+  /** Sets every node of the channel from the state, gliding so the knobs never click. */
+  applyChannel() {
+    const chain = this.chain;
+    const ctx = this.mixer.context();
+    if (!chain || !ctx) return;
+    const now = ctx.currentTime;
+    const { eq, filter, fader } = this.state;
+    eq.forEach((value, band) =>
+      chain.bands[band]!.gain.setTargetAtTime(bandGain(value), now, 0.02),
+    );
+    const cutoffs = filterCutoffs(filter);
+    chain.lowpass.frequency.setTargetAtTime(cutoffs.lowpass, now, 0.02);
+    chain.highpass.frequency.setTargetAtTime(cutoffs.highpass, now, 0.02);
+    chain.fader.gain.setTargetAtTime(fader, now, 0.02);
+    chain.cross.gain.setTargetAtTime(this.mixer.crossGain(this.index), now, 0.02);
+  }
+
+  setBand = (band: Band, value: number) => {
+    const eq = [...this.state.eq] as DeckState["eq"];
+    eq[band] = clamp(value, 0, 1);
+    this.set({ eq });
+    this.applyChannel();
+  };
+
+  setFilter = (value: number) => {
+    // Near the middle snaps to the middle, so the filter really lets go.
+    this.set({ filter: Math.abs(value) < 0.04 ? 0 : clamp(value, -1, 1) });
+    this.applyChannel();
+  };
+
+  setFader = (value: number) => {
+    this.set({ fader: clamp(value, 0, 1) });
+    this.applyChannel();
+  };
+
+  // ---- The record under the hand ----
+
   private angleAt(event: PointerEvent | ReactPointerEvent, element: Element): number {
     const box = element.getBoundingClientRect();
     return Math.atan2(
@@ -314,7 +393,7 @@ export class Player {
 
   grab = (event: ReactPointerEvent<SVGSVGElement>) => {
     if (!this.track) return;
-    this.soundUp();
+    this.mixer.soundUp();
     void this.prepare();
     event.currentTarget.setPointerCapture?.(event.pointerId);
     Object.assign(this.motion, {
@@ -403,7 +482,7 @@ export class Player {
       if (playing) this.set({ playing: false });
     }
 
-    this.deckAudio(m.velocity / NOMINAL, seconds);
+    this.audio(m.velocity / NOMINAL, seconds);
     this.paint();
     if (Math.abs(seconds - this.state.position) > 0.09 || seconds === 0 || seconds === length) {
       this.set({ position: seconds });
@@ -419,10 +498,11 @@ export class Player {
     this.platter?.setAttribute("transform", `rotate(${degrees} 170 170)`);
   }
 
-  private deckAudio(rate: number, seconds: number) {
-    const ctx = this.ctx;
+  private audio(rate: number, seconds: number) {
+    const ctx = this.mixer.context();
     const loaded = this.loaded;
-    if (!this.state.soundOn || !ctx || ctx.state !== "running" || !loaded) {
+    const chain = this.channel();
+    if (!this.mixer.soundOn() || !ctx || ctx.state !== "running" || !loaded || !chain) {
       this.stopSource();
       return;
     }
@@ -447,23 +527,23 @@ export class Player {
         const now = ctx.currentTime;
         gain.gain.setValueAtTime(0.0001, now);
         gain.gain.exponentialRampToValueAtTime(0.9, now + 0.01);
-        node.connect(gain).connect(this.deckBus!);
-        node.start(now, Math.min(Math.max(0, offset), Math.max(0, node.buffer.duration - 0.001)));
+        node.connect(gain).connect(chain.input);
+        node.start(now, clamp(offset, 0, Math.max(0, node.buffer.duration - 0.001)));
         this.source = { node, gain };
       }
       this.direction = direction;
     }
     this.source?.node.playbackRate.setTargetAtTime(
-      Math.min(4, Math.max(0.05, Math.abs(rate))),
+      clamp(Math.abs(rate), 0.05, 4),
       ctx.currentTime,
       0.01,
     );
   }
 
-  private stopSource() {
-    if (this.source && this.ctx) {
+  stopSource() {
+    if (this.source) {
       const { node, gain } = this.source;
-      const now = this.ctx.currentTime;
+      const now = gain.context.currentTime;
       gain.gain.setTargetAtTime(0.0001, now, 0.006);
       node.stop(now + 0.05);
     }
@@ -471,34 +551,176 @@ export class Player {
     this.direction = 0;
   }
 
+  /** Stops the record and forgets the audio, which belonged to the closed context. */
+  dispose() {
+    this.stopSource();
+    if (this.frame) cancelAnimationFrame(this.frame);
+    this.frame = 0;
+    this.loaded = null;
+    this.pending = null;
+    this.chain = null;
+  }
+}
+
+/**
+ * The two decks, the mixer between them and the previews. It lives outside React so the
+ * clocks, which move ten times a second, only redraw what shows them.
+ */
+export class Player {
+  private current: PlayerState = {
+    soundOn: false,
+    noSound: false,
+    volume: savedVolume(),
+    crossfader: 0.5,
+    decks: [EMPTY_DECK, EMPTY_DECK],
+    previewId: null,
+    audible: false,
+  };
+  private readonly listeners = new Set<() => void>();
+  private ctx: AudioContext | null = null;
+  private master: GainNode | null = null;
+  private deckBus: GainNode | null = null;
+  private preview: Preview | null = null;
+  private hoverTimer: ReturnType<typeof setTimeout> | undefined;
+  readonly decks: [DeckPlayer, DeckPlayer];
+
+  constructor(private readonly api: Api) {
+    const mixer: Mixer = {
+      context: () => this.context(),
+      hasContext: () => this.ctx !== null,
+      crossGain: (index) =>
+        crossfadeGains(this.current.crossfader, this.current.decks[1].trackId !== null)[index],
+      soundUp: () => this.soundUp(),
+      soundOn: () => this.current.soundOn,
+      bus: () => this.deckBus,
+      update: (index, patch) => this.updateDeck(index, patch),
+      state: (index) => this.current.decks[index],
+      stopPreview: () => this.stopPreview(),
+    };
+    this.decks = [new DeckPlayer(0, api, mixer), new DeckPlayer(1, api, mixer)];
+  }
+
+  subscribe = (listener: () => void) => {
+    this.listeners.add(listener);
+    return () => void this.listeners.delete(listener);
+  };
+
+  getState = () => this.current;
+
+  private set(patch: Partial<PlayerState>) {
+    const next = { ...this.current, ...patch };
+    const changed = (Object.keys(patch) as (keyof PlayerState)[]).some(
+      (key) => next[key] !== this.current[key],
+    );
+    if (!changed) return;
+    this.current = next;
+    for (const listener of this.listeners) listener();
+  }
+
+  private updateDeck(index: DeckIndex, patch: Partial<DeckState>) {
+    const deck = this.current.decks[index];
+    const changed = (Object.keys(patch) as (keyof DeckState)[]).some(
+      (key) => patch[key] !== deck[key],
+    );
+    if (!changed) return;
+    const decks = [...this.current.decks] as PlayerState["decks"];
+    decks[index] = { ...deck, ...patch };
+    this.set({ decks });
+    if ("trackId" in patch) this.applyCrossfader();
+  }
+
+  // ---- Sound ----
+
+  private context(): AudioContext | null {
+    if (!this.ctx) {
+      const Context =
+        typeof window === "undefined"
+          ? undefined
+          : (window.AudioContext ??
+            (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext);
+      if (!Context) return null;
+      this.ctx = new Context();
+      this.master = this.ctx.createGain();
+      this.master.gain.value = this.current.volume;
+      this.master.connect(this.ctx.destination);
+      this.deckBus = this.ctx.createGain();
+      this.deckBus.connect(this.master);
+    }
+    if (this.ctx.state === "suspended") void this.ctx.resume();
+    return this.ctx;
+  }
+
+  /** Called from a click: browsers only allow sound after the person did something. */
+  private soundUp(): boolean {
+    if (!this.context()) {
+      this.set({ noSound: true });
+      return false;
+    }
+    if (!this.current.soundOn) {
+      this.set({ soundOn: true });
+      for (const deck of this.decks) deck.wake();
+    }
+    return true;
+  }
+
+  setVolume = (volume: number) => {
+    const value = clamp(volume, 0, 1);
+    this.set({ volume: value });
+    if (this.ctx && this.master)
+      this.master.gain.setTargetAtTime(value, this.ctx.currentTime, 0.02);
+    if (this.preview?.audio) this.preview.audio.volume = value;
+    try {
+      localStorage.setItem(VOLUME_KEY, String(value));
+    } catch {
+      // Private mode: the volume lasts until the page is closed.
+    }
+  };
+
+  setCrossfader = (position: number) => {
+    this.set({ crossfader: clamp(position, 0, 1) });
+    this.applyCrossfader();
+  };
+
+  private applyCrossfader() {
+    for (const deck of this.decks) deck.applyChannel();
+  }
+
+  toggleSound = () => {
+    if (this.current.soundOn) {
+      this.stopPreview();
+      for (const deck of this.decks) deck.stopSource();
+      this.set({ soundOn: false });
+      return;
+    }
+    this.soundUp();
+  };
+
   // ---- Previews ----
 
-  /**
-   * The mouse is over a track: after a moment, play a bit of it. Not while the deck plays:
-   * then only a click does something, and it puts the track on the deck.
-   */
+  /** The mouse rests on a track: after a moment, play a bit of it over the decks. */
   hover = (track: Track) => {
-    if (this.state.playing) return;
+    if (this.current.previewId === track.id) return;
     clearTimeout(this.hoverTimer);
+    this.stopPreviewSound();
     this.set({ previewId: track.id, audible: false });
     this.hoverTimer = setTimeout(() => this.startPreview(track), HOVER_MS);
   };
 
   leave = (track: Track) => {
-    if (this.state.previewId !== track.id) return;
+    if (this.current.previewId !== track.id) return;
     this.stopPreview();
   };
 
   private startPreview(track: Track) {
     this.stopPreviewSound();
     const ctx = this.ctx;
-    if (!this.state.soundOn || !ctx || this.state.previewId !== track.id) return;
+    if (!this.current.soundOn || !ctx || this.current.previewId !== track.id) return;
     const preview: Preview = { id: track.id };
     this.preview = preview;
-    const isCurrent = () => this.preview === preview && this.state.previewId === track.id;
+    const isCurrent = () => this.preview === preview && this.current.previewId === track.id;
     const start = () => {
       if (!isCurrent()) return;
-      this.deckBus?.gain.setTargetAtTime(0.2, ctx.currentTime, 0.05);
+      this.deckBus?.gain.setTargetAtTime(DUCKED, ctx.currentTime, 0.05);
       preview.timer = setTimeout(() => isCurrent() && this.stopPreview(), PREVIEW_MS);
       this.set({ audible: true });
     };
@@ -507,7 +729,7 @@ export class Player {
     if (url) {
       const audio = new Audio();
       audio.preload = "auto";
-      audio.volume = this.state.volume;
+      audio.volume = this.current.volume;
       audio.addEventListener("loadedmetadata", () => {
         if (Number.isFinite(audio.duration)) audio.currentTime = audio.duration * PREVIEW_AT;
         audio.play().then(start, () => undefined);
@@ -559,14 +781,17 @@ export class Player {
   /** Stops everything and lets go of the audio device. It can start again afterwards. */
   dispose = () => {
     this.stopPreview();
-    this.stopSource();
-    if (this.frame) cancelAnimationFrame(this.frame);
-    this.frame = 0;
+    for (const deck of this.decks) deck.dispose();
     void this.ctx?.close().catch(() => undefined);
     this.ctx = null;
-    this.loaded = null;
-    this.pending = null;
-    this.set({ soundOn: false, playing: false, status: "idle" });
+    this.master = null;
+    this.deckBus = null;
+    const decks = this.current.decks.map((deck) => ({
+      ...deck,
+      playing: false,
+      status: "idle" as const,
+    })) as PlayerState["decks"];
+    this.set({ soundOn: false, decks });
   };
 }
 
