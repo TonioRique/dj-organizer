@@ -12,8 +12,10 @@ const NOMINAL = (2 * Math.PI) / TURN;
 const PREVIEW_MS = 7000;
 /** The mouse has to rest on a track this long before its preview starts. */
 const HOVER_MS = 200;
-/** How loud the decks stay while a preview plays over them. */
-const DUCKED = 0.2;
+/** How loud both decks stay while a preview plays over them: a small dip, not a cut. */
+export const DUCKED = 0.6;
+/** How loud a preview plays, against the decks' full level: always under them. */
+export const PREVIEW_LEVEL = 0.4;
 /** Scratching back plays a reversed copy of this much audio before the hand. */
 const REVERSE_SECONDS = 30;
 /** Where a preview of a real track starts: past most intros. */
@@ -55,6 +57,8 @@ export type PlayerState = {
   previewId: string | null;
   /** True while the preview is actually making sound. */
   audible: boolean;
+  /** The deck loaded last: the suggestions follow it. */
+  reference: DeckIndex;
 };
 
 type Loaded = { id: string; buffer: AudioBuffer; loop: boolean; reversed?: AudioBuffer };
@@ -171,6 +175,8 @@ interface Mixer {
   update(index: DeckIndex, patch: Partial<DeckState>): void;
   state(index: DeckIndex): DeckState;
   stopPreview(): void;
+  /** A track went on this deck. */
+  loaded(index: DeckIndex): void;
 }
 
 /** One deck: its record, its audio and its channel on the mixer. */
@@ -232,6 +238,7 @@ export class DeckPlayer {
       position: 0,
       length: track?.duration ?? 0,
     });
+    if (track) this.mixer.loaded(this.index);
     if (this.mixer.hasContext()) void this.prepare();
     if (keepPlaying && track) {
       this.set({ playing: true });
@@ -574,6 +581,7 @@ export class Player {
     crossfader: 0.5,
     decks: [EMPTY_DECK, EMPTY_DECK],
     previewId: null,
+    reference: 0,
     audible: false,
   };
   private readonly listeners = new Set<() => void>();
@@ -596,6 +604,7 @@ export class Player {
       update: (index, patch) => this.updateDeck(index, patch),
       state: (index) => this.current.decks[index],
       stopPreview: () => this.stopPreview(),
+      loaded: (index) => this.current.reference !== index && this.set({ reference: index }),
     };
     this.decks = [new DeckPlayer(0, api, mixer), new DeckPlayer(1, api, mixer)];
   }
@@ -668,7 +677,7 @@ export class Player {
     this.set({ volume: value });
     if (this.ctx && this.master)
       this.master.gain.setTargetAtTime(value, this.ctx.currentTime, 0.02);
-    if (this.preview?.audio) this.preview.audio.volume = value;
+    if (this.preview?.audio) this.preview.audio.volume = value * PREVIEW_LEVEL;
     try {
       localStorage.setItem(VOLUME_KEY, String(value));
     } catch {
@@ -729,7 +738,7 @@ export class Player {
     if (url) {
       const audio = new Audio();
       audio.preload = "auto";
-      audio.volume = this.current.volume;
+      audio.volume = this.current.volume * PREVIEW_LEVEL;
       audio.addEventListener("loadedmetadata", () => {
         if (Number.isFinite(audio.duration)) audio.currentTime = audio.duration * PREVIEW_AT;
         audio.play().then(start, () => undefined);
@@ -746,7 +755,7 @@ export class Player {
       source.buffer = buffer;
       source.loop = true;
       gain.gain.setValueAtTime(0.0001, now);
-      gain.gain.exponentialRampToValueAtTime(0.8, now + 0.08);
+      gain.gain.exponentialRampToValueAtTime(PREVIEW_LEVEL, now + 0.08);
       source.connect(gain).connect(this.master!);
       source.start(now);
       Object.assign(preview, { source, gain });

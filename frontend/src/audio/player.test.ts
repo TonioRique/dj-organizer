@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { createDemoApi } from "../demo/api";
 import { sampleTracks } from "../demo/sample-library";
-import { bandGain, crossfadeGains, filterCutoffs, Player } from "./player";
+import { bandGain, crossfadeGains, DUCKED, filterCutoffs, Player, PREVIEW_LEVEL } from "./player";
 
 const [first, second, third] = sampleTracks();
 
@@ -39,6 +39,25 @@ describe("Player", () => {
     player.decks[1].load(third!, true);
     expect(player.getState().decks[1]).toMatchObject({ trackId: third!.id, playing: true });
     player.dispose();
+  });
+
+  it("remembers the deck loaded last, for the suggestions to follow", () => {
+    const player = new Player(createDemoApi(0));
+    expect(player.getState().reference).toBe(0);
+    player.decks[1].load(second!, true);
+    expect(player.getState().reference).toBe(1);
+    player.decks[0].load(third!, true);
+    expect(player.getState().reference).toBe(0);
+    // Loading the same track again changes nothing.
+    player.decks[1].load(second!, true);
+    expect(player.getState().reference).toBe(0);
+    player.dispose();
+  });
+
+  it("keeps a preview under both decks, which only dip a little while it plays", () => {
+    const fader = new Player(createDemoApi(0)).getState().decks[0].fader;
+    expect(DUCKED).toBeGreaterThanOrEqual(0.5);
+    expect(PREVIEW_LEVEL).toBeLessThan(DUCKED * fader);
   });
 
   it("snaps the filter to the middle near it", () => {
