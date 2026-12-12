@@ -1,6 +1,9 @@
 import { useId } from "react";
 
-/** The record player on the play button: the needle drops and the platter turns while it plays. */
+/**
+ * The deck's play button, as on a CDJ: round, with ▶❚❚, and a ring of light around it that
+ * blinks yellow while it waits and stays red while the deck plays.
+ */
 export function PlayButton({
   playing,
   label,
@@ -22,55 +25,14 @@ export function PlayButton({
       disabled={disabled}
       onClick={onClick}
     >
-      <svg viewBox="0 0 60 60" width="44" height="44" aria-hidden="true">
-        <g className="play-platter">
-          <g className="play-strobe">
-            {Array.from({ length: 24 }, (_, i) => {
-              const angle = (i / 24) * 2 * Math.PI;
-              return (
-                <circle
-                  key={i}
-                  cx={(30 + 27.5 * Math.cos(angle)).toFixed(2)}
-                  cy={(30 + 27.5 * Math.sin(angle)).toFixed(2)}
-                  r="1.4"
-                />
-              );
-            })}
-          </g>
-          <circle cx="30" cy="30" r="24.5" fill="#191b29" />
-          <circle cx="30" cy="30" r="20.5" fill="none" stroke="#2b2d40" />
-          <circle cx="30" cy="30" r="16.5" fill="none" stroke="#2b2d40" />
-          <circle cx="30" cy="30" r="9.5" fill="#c8350f" />
-          <rect x="29" y="21.5" width="2" height="3" rx="1" fill="#fff0b3" />
-        </g>
-        <g transform="translate(25.6 25.6) scale(0.55)">
-          <path
-            d={playing ? "M3 2h3.5v12H3zM9.5 2H13v12H9.5z" : "M3 1.5v13l11-6.5z"}
-            fill="#fff0b3"
-          />
-        </g>
-        <g className="play-arm">
-          <circle cx="54" cy="6" r="3.2" fill="#a993ee" />
-          <path
-            d="M54 6 L50 25 L42 33"
-            fill="none"
-            stroke="#a993ee"
-            strokeWidth="2.2"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          />
-          <rect
-            x="38.5"
-            y="31"
-            width="6"
-            height="4"
-            rx="1"
-            transform="rotate(-45 41.5 33)"
-            fill="#ffe68a"
-          />
-        </g>
+      <svg viewBox="0 0 48 48" width="46" height="46" aria-hidden="true">
+        <circle className="play-ring" cx="24" cy="24" r="22" />
+        <circle cx="24" cy="24" r="18.5" fill="#191b29" />
+        <circle cx="24" cy="24" r="18.5" fill="none" stroke="#2b2d40" strokeWidth="1.5" />
+        <path className="play-icon" d="M14.5 18.5v11l8.5-5.5z" />
+        <rect className="play-icon" x="25.5" y="18.5" width="3" height="11" rx="0.8" />
+        <rect className="play-icon" x="30.5" y="18.5" width="3" height="11" rx="0.8" />
       </svg>
-      <span className="play-light" aria-hidden="true" />
     </button>
   );
 }

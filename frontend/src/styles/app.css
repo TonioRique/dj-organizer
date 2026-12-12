@@ -477,20 +477,15 @@ summary:focus-visible,
   color: var(--tomato-700);
 }
 
-/* The play button: a small record player. The needle drops and the light comes on. */
+/* The play button, as on a CDJ: the ring blinks yellow while waiting, red and lit while
+   playing. */
 .play-button {
-  display: inline-flex;
-  align-items: center;
-  gap: 10px;
-  min-height: 54px;
-  padding: 5px 16px 5px 6px;
+  display: inline-grid;
+  place-items: center;
+  padding: 4px;
   border: 0;
-  border-radius: 999px;
-  background: var(--butter-200);
-  color: var(--ink);
-  box-shadow:
-    inset 0 0 0 2px var(--butter-500),
-    0 6px 16px rgb(240 197 60 / 28%);
+  border-radius: 50%;
+  background: transparent;
   cursor: pointer;
   transition:
     background 0.25s,
@@ -499,11 +494,11 @@ summary:focus-visible,
 }
 
 .play-button:hover {
-  background: var(--butter-300);
+  background: var(--lavender-100);
 }
 
 .play-button:active {
-  transform: scale(0.97);
+  transform: scale(0.95);
 }
 
 .play-button:disabled {
@@ -511,62 +506,37 @@ summary:focus-visible,
   cursor: not-allowed;
 }
 
-.play-button.on {
-  background: var(--ink);
-  box-shadow:
-    inset 0 0 0 2px var(--groove),
-    0 6px 18px rgb(25 27 41 / 25%);
-}
-
 .play-button svg {
   display: block;
   overflow: visible;
 }
 
-.play-platter {
-  transform-box: view-box;
-  transform-origin: 30px 30px;
+.play-ring {
+  fill: none;
+  stroke: var(--butter-500);
+  stroke-width: 3;
+  animation: play-wait 1.4s ease-in-out infinite;
 }
 
-.play-button.on .play-platter {
-  animation: spin 1.8s linear infinite;
+.play-button.on .play-ring {
+  stroke: var(--tomato);
+  animation: none;
+  filter: drop-shadow(0 0 4px rgb(200 53 15 / 80%));
 }
 
-.play-strobe circle {
-  fill: var(--lavender-400);
+.play-icon {
+  fill: var(--lavender-300);
   transition: fill 0.25s;
 }
 
-.play-button.on .play-strobe circle {
-  fill: var(--butter-300);
+.play-button.on .play-icon {
+  fill: var(--butter-200);
 }
 
-.play-arm {
-  transform-box: view-box;
-  transform-origin: 54px 6px;
-  transform: rotate(-32deg);
-  transition: transform 0.55s cubic-bezier(0.3, 0, 0.2, 1);
-}
-
-.play-button.on .play-arm {
-  transform: rotate(0deg);
-}
-
-.play-light {
-  width: 10px;
-  height: 10px;
-  border-radius: 50%;
-  background: var(--lavender-300);
-  transition:
-    background 0.25s,
-    box-shadow 0.25s;
-}
-
-.play-button.on .play-light {
-  background: var(--tomato);
-  box-shadow:
-    0 0 0 3px rgb(200 53 15 / 25%),
-    0 0 10px var(--tomato);
+@keyframes play-wait {
+  50% {
+    stroke-opacity: 0.25;
+  }
 }
 
 @keyframes spin {
@@ -1933,7 +1903,7 @@ progress::-moz-progress-bar {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .play-button.on .play-platter,
+  .play-ring,
   .suggestion[data-preview] .suggestion-disc svg {
     animation: none;
   }
