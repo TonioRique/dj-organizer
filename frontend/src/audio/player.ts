@@ -132,6 +132,9 @@ type Chain = {
   cross: GainNode;
 };
 
+/** How fast a paused record slows down, as a time constant in seconds. */
+const BRAKE = 0.15;
+
 function approach(current: number, target: number, dt: number, tau: number): number {
   return target + (current - target) * Math.exp(-dt / tau);
 }
@@ -647,7 +650,8 @@ export class DeckPlayer {
       // The record waits for the audio, so the sound starts from the top and not seconds in.
       const spinning = playing && this.loaded !== null;
       const speed = NOMINAL * (1 + this.state.pitch);
-      m.velocity = approach(m.velocity, spinning ? speed : 0, dt, spinning ? 0.12 : 0.3);
+      // Paused, the record brakes like a turntable: about half a second that is heard.
+      m.velocity = approach(m.velocity, spinning ? speed : 0, dt, spinning ? 0.12 : BRAKE);
       if (Math.abs(m.velocity) < 0.001) m.velocity = 0;
       m.angle += m.velocity * dt;
     }
