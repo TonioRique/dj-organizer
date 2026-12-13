@@ -153,6 +153,18 @@ def test_tracks_that_only_lacked_ffmpeg_come_back_once_it_is_there(
     assert analysis.analyze_library(db, workers=1)["total"] == 1
 
 
+def test_a_crashed_analysis_is_tried_again(db, music, add_track):
+    from dj_organizer.db import open_db
+
+    add_track("song.flac", seconds=6, title="Song")
+    library.scan(db, str(music))
+    with open_db(db) as con:
+        con.execute("UPDATE tracks SET analysis_error = 'crashed', analyzed_size = size")
+    result = analysis.analyze_library(db, workers=1)
+    assert result["total"] == 1 and result["errors"] == []
+    assert tracks(db)["Song"]["analysisError"] is None
+
+
 @pytest.mark.parametrize(
     ("title", "artist", "expected"),
     [

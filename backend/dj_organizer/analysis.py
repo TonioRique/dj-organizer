@@ -16,9 +16,13 @@ MISSING = "(bpm IS NULL OR camelot IS NULL OR (energy IS NULL AND energy_an IS N
 
 def needs_analysis(has_ffmpeg: bool) -> str:
     """Tracks still missing a value, leaving out the ones whose analysis already failed on this
-    same file. Those that only lacked ffmpeg come back once it is installed."""
+    same file. Those that only lacked ffmpeg come back once it is installed, and a crash is
+    tried again every time: it is often the machine, or a file still being copied."""
     retry = " AND analysis_error != 'needs_ffmpeg'" if has_ffmpeg else ""
-    gave_up = f"(analysis_error IS NOT NULL AND analyzed_size IS size{retry})"
+    gave_up = (
+        f"(analysis_error IS NOT NULL AND analysis_error != 'crashed' AND analyzed_size IS size"
+        f"{retry})"
+    )
     return f"({MISSING} AND NOT {gave_up})"
 
 
