@@ -230,17 +230,49 @@ export function startTrack(tracks: Track[], chance: number): Track | null {
   return pool[Math.floor(chance * pool.length)] ?? null;
 }
 
+/** How far down the ranking a draw may reach, in places: the best stay ahead but not fixed. */
+const VARIETY = 2.5;
+/** How many places a track just suggested loses, so the next round brings others. */
+const RECENT_PENALTY = 4;
+
+/** How a round of suggestions varies: drawn with `random`, away from the `recent` ones. */
+export type Variety = { random: () => number; recent?: ReadonlySet<string> };
+
+/**
+ * `count` of the ranked ones, drawn with a little chance among the first few, and shown
+ * in their ranked order. Without a variety, simply the first `count`.
+ */
+function draw<T extends { track: Track }>(ranked: T[], count: number, variety?: Variety): T[] {
+  if (!variety) return ranked.slice(0, count);
+  const { random, recent } = variety;
+  return ranked
+    .slice(0, count * 3)
+    .map((item, rank) => ({
+      item,
+      rank,
+      score: rank + random() * VARIETY + (recent?.has(item.track.id) ? RECENT_PENALTY : 0),
+    }))
+    .sort((a, b) => a.score - b.score)
+    .slice(0, count)
+    .sort((a, b) => a.rank - b.rank)
+    .map(({ item }) => item);
+}
+
 /**
  * What mixes with the track on the deck: the same key, one step around the wheel or the
  * relative key, within a few percent of BPM. The same genre comes first, then the same key,
  * the closest energy and the closest BPM. When none mixes cleanly, the closest "almost"
  * ones; when not even those, the closest tracks at all, marked as forced. At most three,
- * and the deck's own track is never one of them.
+ * and the deck's own track is never one of them. With a variety, drawn among the best few.
  *
  * A set keeps to its genre: when the library has another track of the deck's genre, at
  * least one suggestion is of that genre, forced if it has to be.
  */
-export function suggestionsFor(tracks: Track[], deck: Track | null): Suggestion[] {
+export function suggestionsFor(
+  tracks: Track[],
+  deck: Track | null,
+  variety?: Variety,
+): Suggestion[] {
   if (!deck) return [];
   const clean: Suggestion[] = [];
   const near: (Suggestion & { cost: number })[] = [];
@@ -283,10 +315,10 @@ export function suggestionsFor(tracks: Track[], deck: Track | null): Suggestion[
 
   const list =
     clean.length > 0
-      ? clean.slice(0, MAX_SUGGESTIONS)
+      ? draw(clean, MAX_SUGGESTIONS, variety)
       : nearOnes.length > 0
-        ? nearOnes.slice(0, MAX_SUGGESTIONS)
-        : forced(tracks).slice(0, MAX_STRETCH);
+        ? draw(nearOnes, MAX_SUGGESTIONS, variety)
+        : draw(forced(tracks), MAX_STRETCH, variety);
   if (!deck.genre || list.some((s) => sameGenre(s.track))) return list;
 
   // None of the deck's genre made it: the best one of that genre takes the last place.

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type DragEvent } from "react";
 import { usePlayer, type DeckIndex, type Player } from "../audio/player";
 import { useI18n } from "../i18n/I18n";
-import { suggestionsFor, TRACK_DRAG } from "../lib/library";
+import { seededRandom, suggestionsFor, TRACK_DRAG } from "../lib/library";
 import type { Api, Track } from "../lib/types";
 import { Cover } from "./Cover";
 import { Deck } from "./Deck";
@@ -89,14 +89,29 @@ export function Stage({ api, player, tracks, deck, onLoadDeck1 }: Props) {
   const opened = deck2 !== null;
   // The suggestions follow the deck loaded last, to build the set one track after another.
   const followed = reference === 1 && deck2 ? deck2 : deck;
-  // A track already on a deck is heard there: it is never suggested again.
-  const deck1Track = deck?.id ?? null;
+  // Every track that has been on a deck, in order: a set never plays one twice.
+  const [played, setPlayed] = useState<string[]>([]);
+  const onDecks = [deck?.id, deck2Id].filter((id): id is string => !!id);
+  const fresh = onDecks.filter((id) => !played.includes(id));
+  if (fresh.length > 0) setPlayed([...played, ...fresh]);
+  // One seed for the session: each round is drawn anew, and the same again on a re-render.
+  const [seed] = useState(() => Math.floor(Math.random() * 2 ** 32));
   const suggestions = useMemo(() => {
-    const free = tracks.filter(
-      (track) => track.id === followed?.id || (track.id !== deck1Track && track.id !== deck2Id),
-    );
-    return suggestionsFor(free, followed);
-  }, [tracks, followed, deck1Track, deck2Id]);
+    // A track just loaded joins `played` before this render is shown, and this runs again.
+    const all = played;
+    const roundOf = (index: number, recent?: ReadonlySet<string>) => {
+      const current = tracks.find((track) => track.id === all[index]) ?? null;
+      const gone = new Set(all.slice(0, index + 1));
+      const free = tracks.filter((track) => track === current || !gone.has(track.id));
+      const random = seededRandom(seed + index * 7919);
+      return suggestionsFor(free, current, { random, recent });
+    };
+    const index = followed ? all.indexOf(followed.id) : -1;
+    if (index < 0) return suggestionsFor(tracks, followed);
+    // What the last round offered and was not picked gives way to others.
+    const before = index > 0 ? roundOf(index - 1) : [];
+    return roundOf(index, new Set(before.map((s) => s.track.id)));
+  }, [tracks, followed, played, seed]);
 
   // The rings, the covers and the phase follow the beat on every frame, past React.
   useEffect(() => {

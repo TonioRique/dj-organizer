@@ -181,6 +181,47 @@ describe("suggestionsFor", () => {
     ];
     expect(suggestionsFor(library, house)[0]!.track.id).toBe("neighbour, same genre");
   });
+
+  it("draws among the best few, shown best first, and leaves the last round's aside", () => {
+    const library = [
+      deck,
+      ...["a", "b", "c", "d", "e", "f"].map((id, i) => make(id, "8A", 124 + i * 0.5, 5)),
+    ];
+    const plain = suggestionsFor(library, deck).map((s) => s.track.id);
+    expect(plain).toEqual(["a", "b", "c"]);
+
+    const seen = new Set<string>();
+    for (let seed = 0; seed < 40; seed += 1) {
+      const ids = suggestionsFor(library, deck, { random: seededRandom(seed) }).map(
+        (s) => s.track.id,
+      );
+      expect(ids).toHaveLength(3);
+      // Shown in their ranked order, and the best is never far.
+      expect([...ids].sort()).toEqual(ids);
+      expect(["a", "b", "c"]).toContain(ids[0]);
+      ids.forEach((id) => seen.add(id));
+    }
+    // Not always the same three.
+    expect(seen.size).toBeGreaterThan(3);
+
+    const recent = new Set(plain);
+    const repeats = (variety: { recent?: Set<string> }) => {
+      let count = 0;
+      for (let seed = 0; seed < 40; seed += 1) {
+        const ids = suggestionsFor(library, deck, { random: seededRandom(seed), ...variety });
+        count += ids.filter((s) => recent.has(s.track.id)).length;
+      }
+      return count;
+    };
+    expect(repeats({ recent })).toBeLessThan(repeats({}) / 2);
+  });
+
+  it("falls to the almost ones, drawn the same way, when the clean ones run out", () => {
+    const library = [deck, make("near", "10A", 124, 5), make("nearer", "8A", 133, 5)];
+    const result = suggestionsFor(library, deck, { random: seededRandom(3) });
+    expect(result.length).toBeGreaterThan(0);
+    expect(result.every((s) => s.near)).toBe(true);
+  });
 });
 
 describe("moveId", () => {

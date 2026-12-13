@@ -172,6 +172,33 @@ describe("deck", () => {
     expect(titles).not.toContain(firstTitle);
   });
 
+  it("never suggests again a track that has left the decks", async () => {
+    const user = await open();
+    await user.click(button("Load Low Orbit on the deck"));
+    const titlesOf = () =>
+      within(screen.getByRole("region", { name: "Mixes with this one" }))
+        .getAllByRole("button", { name: /load it on deck/ })
+        .map((card) => card.getAttribute("aria-label")!.replace(/^(almost|a stretch)[^:]*: /, ""))
+        .map((label) => label.split(",")[0]!);
+    const aside = within(screen.getByRole("complementary", { name: "Mixes with this one" }));
+    await user.click(aside.getAllByRole("button", { name: /load it on deck 2/ })[0]!);
+    const heard = ["Low Orbit", deck(2).getByRole("heading", { level: 2 }).textContent!];
+    // Three more tracks, each from the list: Low Orbit and the rest leave the decks for good.
+    for (let round = 0; round < 3; round += 1) {
+      const titles = titlesOf();
+      for (const title of heard) expect(titles).not.toContain(title);
+      const strip = within(screen.getByRole("region", { name: "Mixes with this one" }));
+      const next = strip.getAllByRole("button", { name: /load it on deck/ })[0]!;
+      heard.push(
+        next
+          .getAttribute("aria-label")!
+          .replace(/^(almost|a stretch)[^:]*: /, "")
+          .split(",")[0]!,
+      );
+      await user.click(next);
+    }
+  });
+
   it("loads a dragged card on the deck it is dropped on", async () => {
     const user = await open();
     await user.click(button("Load Low Orbit on the deck"));
