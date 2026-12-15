@@ -714,7 +714,13 @@ export function createWebApi(): Api {
       }
     },
     browse: async () => {
-      if (!window.showDirectoryPicker) return null;
+      if (!window.showDirectoryPicker) {
+        throw new ApiError({
+          code: "browser_unsupported",
+          message: "This browser cannot open folders. Use Chrome or Edge on a computer.",
+          params: {},
+        });
+      }
       try {
         await ready;
         const folder = await window.showDirectoryPicker({ id: "music", mode: "readwrite" });

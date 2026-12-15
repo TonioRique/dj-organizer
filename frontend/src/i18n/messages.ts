@@ -309,6 +309,8 @@ const en = {
     picker_open: () => "The folder picker is already open. Look for it behind this window.",
     picker_failed: () => "The folder picker could not open. Type the folder instead.",
     folder_denied: () => "The browser was not allowed to open the music folder.",
+    browser_unsupported: () =>
+      "This browser cannot open folders. Use Chrome or Edge on a computer.",
     scan_first: () => "Scan a music folder first.",
     folder_required: () => "Type the path of your music folder.",
     folder_not_found: (p: { folder?: unknown }) => `Folder not found: ${String(p.folder)}`,
@@ -629,6 +631,8 @@ const pt: Messages = {
     picker_open: () => "O seletor de pastas já está aberto. Procure atrás desta janela.",
     picker_failed: () => "Não deu para abrir o seletor de pastas. Digite a pasta.",
     folder_denied: () => "O navegador não recebeu permissão para abrir a pasta de músicas.",
+    browser_unsupported: () =>
+      "Este navegador não consegue abrir pastas. Use o Chrome ou o Edge no computador.",
     scan_first: () => "Leia uma pasta de músicas primeiro.",
     folder_required: () => "Digite o caminho da sua pasta de músicas.",
     folder_not_found: (p) => `Pasta não encontrada: ${String(p.folder)}`,
