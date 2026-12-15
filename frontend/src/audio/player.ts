@@ -121,6 +121,8 @@ type Preview = {
   source?: AudioBufferSourceNode;
   gain?: GainNode;
   timer?: ReturnType<typeof setTimeout>;
+  /** The website's file, lent to the audio element while the preview plays. */
+  objectUrl?: string;
 };
 
 type Chain = {
@@ -328,6 +330,10 @@ export class DeckPlayer {
   }
 
   private async decode(track: Track, ctx: AudioContext): Promise<Loaded> {
+    if (this.api.file) {
+      const data = await (await this.api.file(track)).arrayBuffer();
+      return { id: track.id, buffer: await ctx.decodeAudioData(data), loop: false };
+    }
     const url = this.api.audioUrl(track);
     if (!url) {
       return {
@@ -930,8 +936,7 @@ export class Player {
       this.set({ audible: true });
     };
 
-    const url = this.api.audioUrl(track);
-    if (url) {
+    const play = (url: string) => {
       const audio = new Audio();
       audio.preload = "auto";
       audio.volume = this.current.volume * PREVIEW_LEVEL;
@@ -941,6 +946,22 @@ export class Player {
       });
       audio.src = url;
       preview.audio = audio;
+    };
+    if (this.api.file) {
+      // The website reads the file itself and lends it to the player for the preview.
+      this.api.file(track).then(
+        (blob) => {
+          if (!isCurrent()) return;
+          preview.objectUrl = URL.createObjectURL(blob);
+          play(preview.objectUrl);
+        },
+        () => undefined,
+      );
+      return;
+    }
+    const url = this.api.audioUrl(track);
+    if (url) {
+      play(url);
       return;
     }
     void renderLoop(track.key, track.bpm, ctx.sampleRate).then((buffer) => {
@@ -969,6 +990,7 @@ export class Player {
       preview.audio.removeAttribute("src");
       preview.audio.load();
     }
+    if (preview.objectUrl) URL.revokeObjectURL(preview.objectUrl);
     if (preview.source && preview.gain && this.ctx) {
       const now = this.ctx.currentTime;
       preview.gain.gain.setTargetAtTime(0.0001, now, 0.04);

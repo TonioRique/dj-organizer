@@ -27,3 +27,4 @@ backend/dj_organizer/static/
 *.local
 *.log
 .DS_Store
+dist-web/

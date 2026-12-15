@@ -128,4 +128,8 @@ export type Api = {
   audioUrl(track: Track): string | null;
   /** The picture embedded in the file, if it has one; the address may also answer 404. */
   coverUrl(track: Track): string | null;
+  /** The website reads the files itself: the track's file, when there is no `audioUrl`. */
+  file?: (track: Track) => Promise<Blob>;
+  /** The website's picture embedded in the file, when there is no `coverUrl`. */
+  cover?: (track: Track) => Promise<Blob | null>;
 };

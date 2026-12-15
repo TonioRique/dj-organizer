@@ -10,7 +10,8 @@ export default defineConfig(({ mode }) => ({
   plugins: [react()],
   build: {
     // The real build is served by the Python package; the demo is a site of its own.
-    outDir: mode === "demo" ? "dist" : "../backend/dj_organizer/static",
+    outDir:
+      mode === "demo" ? "dist" : mode === "web" ? "dist-web" : "../backend/dj_organizer/static",
     emptyOutDir: true,
   },
   server: {

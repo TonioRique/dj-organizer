@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useI18n } from "../i18n/I18n";
 import type { Api, Track } from "../lib/types";
 
@@ -20,9 +20,33 @@ type Props = {
 };
 
 /** The picture embedded in the file, or the track's initials when it has none. */
+/** The website reads the picture from the file itself, once the cover is on screen. */
+function useCoverBlob(api: Api, track: Track): string | null {
+  const [found, setFound] = useState<{ id: string; url: string } | null>(null);
+  useEffect(() => {
+    if (!api.cover) return;
+    let url: string | null = null;
+    let live = true;
+    api.cover(track).then(
+      (blob) => {
+        if (!live || !blob) return;
+        url = URL.createObjectURL(blob);
+        setFound({ id: track.id, url });
+      },
+      () => undefined,
+    );
+    return () => {
+      live = false;
+      if (url) URL.revokeObjectURL(url);
+    };
+  }, [api, track]);
+  return found?.id === track.id ? found.url : null;
+}
+
 export function Cover({ api, track, large = false }: Props) {
   const { t } = useI18n();
-  const url = api.coverUrl(track);
+  const blobUrl = useCoverBlob(api, track);
+  const url = api.cover ? blobUrl : api.coverUrl(track);
   const [failed, setFailed] = useState<string | null>(null);
   const showPicture = url !== null && failed !== url;
 
