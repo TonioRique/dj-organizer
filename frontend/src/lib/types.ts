@@ -58,6 +58,7 @@ export type Drive = {
   label: string;
   root: string;
   fileSystem: string;
+  /** Bytes free; -1 when unknown (a website cannot see it). */
   free: number;
   /** Folder on the drive that receives the copy. */
   dest: string;
@@ -130,6 +131,11 @@ export type Api = {
   coverUrl(track: Track): string | null;
   /** The website reads the files itself: the track's file, when there is no `audioUrl`. */
   file?: (track: Track) => Promise<Blob>;
+  /**
+   * The website cannot list drives: the person picks the drive's folder once. True when a
+   * folder was picked; absent where drives are found on their own.
+   */
+  pickDrive?: () => Promise<boolean>;
   /** The website's picture embedded in the file, when there is no `coverUrl`. */
   cover?: (track: Track) => Promise<Blob | null>;
 };

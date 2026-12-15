@@ -24,6 +24,13 @@ export function ExportDialog({ api, onConfirm, onClose }: Props) {
   const toCopy = plan.data?.copy.length ?? 0;
   const error = drives.error ?? plan.error;
 
+  async function pick() {
+    if (await api.pickDrive?.()) {
+      setChosen(null);
+      setAttempt((n) => n + 1);
+    }
+  }
+
   return (
     <Dialog
       title={t.export.title}
@@ -57,9 +64,11 @@ export function ExportDialog({ api, onConfirm, onClose }: Props) {
                 onChange={() => setChosen(d.serial)}
               />
               <span className="drive-name">
-                {d.label || t.export.unnamed} ({d.root.slice(0, 2)})
+                {d.free < 0 ? d.label : `${d.label || t.export.unnamed} (${d.root.slice(0, 2)})`}
               </span>
-              <span className="drive-meta">{t.export.free(d.fileSystem, t.size(d.free))}</span>
+              {d.free >= 0 && (
+                <span className="drive-meta">{t.export.free(d.fileSystem, t.size(d.free))}</span>
+              )}
             </label>
           ))}
         </fieldset>
@@ -70,14 +79,21 @@ export function ExportDialog({ api, onConfirm, onClose }: Props) {
           {problemText(t, error)}
         </p>
       ) : drives.data?.length === 0 ? (
-        <p className="dialog-lead">{t.export.noDrive}</p>
+        <p className="dialog-lead">{api.pickDrive ? t.export.pickLead : t.export.noDrive}</p>
       ) : drive && plan.data ? (
         <PlanSummary drive={drive} plan={plan.data} />
       ) : (
         <p className="dialog-lead">{t.export.comparing}</p>
       )}
 
-      {(error || drives.data?.length === 0) && (
+      {api.pickDrive && drives.data && (
+        <div>
+          <button type="button" className="button button-outline" onClick={() => void pick()}>
+            {drives.data.length === 0 ? t.export.pick : t.export.change}
+          </button>
+        </div>
+      )}
+      {!api.pickDrive && (error || drives.data?.length === 0) && (
         <div>
           <button
             type="button"

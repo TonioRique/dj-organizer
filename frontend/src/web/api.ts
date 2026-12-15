@@ -2,7 +2,16 @@ import { parseBlob } from "music-metadata";
 import { ApiError } from "../api/http";
 import type { CamelotKey } from "../lib/camelot";
 import type { Api, FileProblem, Job, Track } from "../lib/types";
-import { baseOf, foldersIn, moveFile, parentOf, removeEmptyFolders, exists } from "./files";
+import {
+  baseOf,
+  dirAt,
+  exists,
+  fileHandleAt,
+  foldersIn,
+  moveFile,
+  parentOf,
+  removeEmptyFolders,
+} from "./files";
 import { autoGenre, folderKey, NO_GENRE, safeFolder } from "./genres";
 import { analysisPool, decodeMono } from "./analysis/run";
 import { normalizeKey } from "./keys";
@@ -29,10 +38,16 @@ declare global {
 }
 
 const AUDIO_EXT = new Set([".mp3", ".flac", ".wav", ".aiff", ".aif", ".m4a", ".ogg", ".opus"]);
+const EXPORTED_EXT = new Set([...AUDIO_EXT, ".lrc"]);
 const SKIP_DIRS = new Set(["system volume information", "$recycle.bin"]);
 const ROOT_KEY = "root";
 const TRACKS_KEY = "tracks";
 const UNDO_KEY = "undo";
+const USB_KEY = "usb";
+/** What was copied to the drive and when the original was last changed: a copy's own date is
+ * the day it was copied, so this is how an unchanged track is told apart next time. */
+type Exported = Record<string, { size: number; modified: number }>;
+const exportedKey = (drive: Folder) => `exported:${drive.name}`;
 
 /** One file moved by organizing: written down before it moves, so it can always go back. */
 type UndoEntry = { id: string | null; from: string; to: string; newFolder: boolean };
@@ -82,13 +97,19 @@ function splitArtist(rawTitle: string, artist: string): [string, string] {
   return name && rest ? [rest, name] : [title, artist];
 }
 
-async function* walk(folder: Folder, prefix = ""): AsyncGenerator<[string, FileSystemFileHandle]> {
+async function* walk(
+  folder: Folder,
+  prefix = "",
+  extensions: Set<string> = AUDIO_EXT,
+): AsyncGenerator<[string, FileSystemFileHandle]> {
   for await (const entry of folder.values()) {
     if (entry.name.startsWith(".")) continue;
     const path = prefix + entry.name;
     if (entry.kind === "directory") {
-      if (!SKIP_DIRS.has(entry.name.toLowerCase())) yield* walk(entry as Folder, `${path}/`);
-    } else if (AUDIO_EXT.has(extOf(entry.name))) {
+      if (!SKIP_DIRS.has(entry.name.toLowerCase())) {
+        yield* walk(entry as Folder, `${path}/`, extensions);
+      }
+    } else if (extensions.has(extOf(entry.name))) {
       yield [path, entry as FileSystemFileHandle];
     }
   }
@@ -105,11 +126,14 @@ export function createWebApi(): Api {
   let root: Folder | null = null;
   let tracks: Stored[] = [];
   let undo: UndoEntry[] = [];
+  let usb: Folder | null = null;
   const ready = Promise.all([
     getItem<Folder>(ROOT_KEY),
     getItem<Stored[]>(TRACKS_KEY),
     getItem<UndoEntry[]>(UNDO_KEY),
-  ]).then(([folder, saved, log]) => {
+    getItem<Folder>(USB_KEY),
+  ]).then(([folder, saved, log, drive]) => {
+    usb = drive ?? null;
     root = folder ?? null;
     tracks = saved ?? [];
     undo = log ?? [];
@@ -474,6 +498,132 @@ export function createWebApi(): Api {
     return { restored, errors };
   }
 
+  async function driveAllowed(): Promise<Folder> {
+    await ready;
+    const drive = usb;
+    if (drive && (await drive.queryPermission({ mode: "readwrite" })) !== "granted") {
+      await drive.requestPermission({ mode: "readwrite" });
+    }
+    if (!drive || (await drive.queryPermission({ mode: "readwrite" })) !== "granted") {
+      throw new ApiError({
+        code: "drive_gone",
+        message: "That drive is no longer connected.",
+        params: {},
+      });
+    }
+    return drive;
+  }
+
+  const driveOf = (drive: Folder, folder: Folder | null) => ({
+    serial: "picked",
+    label: drive.name,
+    root: drive.name,
+    fileSystem: "",
+    free: -1,
+    dest: `${drive.name}/${folder?.name ?? ""}`,
+  });
+
+  /** Compares the music folder with its copy on the drive. Touches nothing. */
+  async function planExport(folder: Folder, drive: Folder) {
+    const inside =
+      (await folder.isSameEntry(drive)) ||
+      (await folder.resolve(drive)) !== null ||
+      (await drive.resolve(folder)) !== null;
+    if (inside) {
+      throw new ApiError({
+        code: "copy_inside",
+        message: "The copy cannot be inside the music folder, nor the other way around.",
+        params: {},
+      });
+    }
+    let dest: Folder | null = null;
+    try {
+      dest = (await drive.getDirectoryHandle(folder.name)) as Folder;
+    } catch {
+      // Nothing copied yet.
+    }
+    const exported = (await getItem<Exported>(exportedKey(drive))) ?? {};
+    const copy: { path: string; size: number; status: "new" | "changed" }[] = [];
+    const known = new Set<string>();
+    let same = 0;
+    let needed = 0;
+    for await (const [path, handle] of walk(folder, "", EXPORTED_EXT)) {
+      known.add(path.toLowerCase());
+      const file = await handle.getFile();
+      let target: File | null = null;
+      try {
+        if (dest) target = await (await fileHandleAt(dest, path)).getFile();
+      } catch {
+        target = null;
+      }
+      if (!target) {
+        copy.push({ path, size: file.size, status: "new" });
+        needed += file.size;
+        continue;
+      }
+      const record = exported[path];
+      const gap = Math.abs(file.lastModified - target.lastModified);
+      // FAT32 keeps time in 2 second steps, and may be an hour off after a clock change.
+      const unchanged =
+        record?.modified === file.lastModified || gap <= 2000 || Math.abs(gap - 3_600_000) <= 2000;
+      if (target.size === file.size && unchanged) same += 1;
+      else {
+        copy.push({ path, size: file.size, status: "changed" });
+        needed += Math.max(0, file.size - target.size);
+      }
+    }
+    let extra = 0;
+    if (dest) for await (const [path] of walk(dest)) if (!known.has(path.toLowerCase())) extra += 1;
+    copy.sort((a, b) => a.path.toLowerCase().localeCompare(b.path.toLowerCase()));
+    return {
+      copy,
+      same,
+      bytes: copy.reduce((total, item) => total + item.size, 0),
+      needed,
+      // A website cannot see a drive's free space: the copy says so if it runs out.
+      free: -1,
+      fits: true,
+      tooBig: [] as string[],
+      extra,
+    };
+  }
+
+  async function exportFiles(folder: Folder, drive: Folder) {
+    const plan = await planExport(folder, drive);
+    const dest = (await drive.getDirectoryHandle(folder.name, { create: true })) as Folder;
+    const exported = (await getItem<Exported>(exportedKey(drive))) ?? {};
+    const errors: FileProblem[] = [];
+    let copied = 0;
+    let bytes = 0;
+    for (const [index, item] of plan.copy.entries()) {
+      if (cancelled) break;
+      progress("export", index, plan.copy.length, item.path);
+      try {
+        const source = await fileAt(folder, item.path);
+        const target = await (
+          await dirAt(dest, parentOf(item.path), true)
+        ).getFileHandle(baseOf(item.path), { create: true });
+        // The browser writes to a temporary file and only gives it the name once complete.
+        const writable = await target.createWritable();
+        await writable.write(source);
+        await writable.close();
+        exported[item.path] = { size: source.size, modified: source.lastModified };
+        copied += 1;
+        bytes += item.size;
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        if (error instanceof DOMException && error.name === "QuotaExceededError") {
+          errors.push({ file: item.path, code: "no_space", message: "the drive is full" });
+          break;
+        }
+        errors.push({ file: item.path, code: "os", message });
+      }
+      if (index % 10 === 9) await setItem(exportedKey(drive), exported);
+    }
+    await setItem(exportedKey(drive), exported);
+    return { copied, bytes, errors, dest: `${drive.name}/${folder.name}` };
+  }
+
   /** Runs a task in the background; the interface follows it through `job()`. */
   function start<K extends Job["kind"] & string>(kind: K, work: () => Promise<unknown>): Job {
     cancelled = false;
@@ -508,15 +658,6 @@ export function createWebApi(): Api {
     );
     return job;
   }
-
-  const notYet = (what: string) =>
-    Promise.reject(
-      new ApiError({
-        code: "web_not_yet",
-        message: `${what} is not in the website yet.`,
-        params: {},
-      }),
-    );
 
   return {
     library,
@@ -554,9 +695,24 @@ export function createWebApi(): Api {
     organizeLoose: async () =>
       start("organize", async () => organizeFiles(await allowed(), null, true)),
     undoOrganize: async () => start("undo", async () => undoFiles(await allowed())),
-    drives: async () => [],
-    exportPlan: () => notYet("Exporting"),
-    export: () => notYet("Exporting"),
+    drives: async () => {
+      await ready;
+      return usb ? [driveOf(usb, root)] : [];
+    },
+    exportPlan: async () => planExport(await allowed(), await driveAllowed()),
+    export: async () =>
+      start("export", async () => exportFiles(await allowed(), await driveAllowed())),
+    pickDrive: async () => {
+      if (!window.showDirectoryPicker) return false;
+      try {
+        usb = await window.showDirectoryPicker({ id: "usb", mode: "readwrite" });
+        await setItem(USB_KEY, usb);
+        return true;
+      } catch (error) {
+        if (error instanceof DOMException && error.name === "AbortError") return false;
+        throw error;
+      }
+    },
     browse: async () => {
       if (!window.showDirectoryPicker) return null;
       try {

@@ -55,7 +55,8 @@ export async function moveFile(root: Dir, from: string, to: string): Promise<voi
   const copy = await target.getFileHandle(baseOf(to), { create: true });
   try {
     const writable = await copy.createWritable();
-    await (await handle.getFile()).stream().pipeTo(writable);
+    await writable.write(await handle.getFile());
+    await writable.close();
   } catch (error) {
     await target.removeEntry(baseOf(to)).catch(() => undefined);
     throw error;
