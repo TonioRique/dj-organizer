@@ -30,6 +30,16 @@ function clock(seconds: number): string {
 
 const delay = (ms: number) => ({ "--delay": `${ms}ms` }) as CSSProperties;
 
+/**
+ * The title's size, in hundredths of the deck's width: the longer the title, the smaller.
+ * It shrinks to fit one line first, then two; the stylesheet keeps it readable.
+ */
+function titleSize(title: string): CSSProperties {
+  const oneLine = Math.min(6, 120 / title.length);
+  const twoLines = Math.min(4.4, 190 / title.length);
+  return { "--title-size": `${Math.max(oneLine, twoLines).toFixed(2)}cqi` } as CSSProperties;
+}
+
 type Props = {
   api: Api;
   player: Player;
@@ -171,8 +181,8 @@ export function Deck(props: Props) {
       </div>
 
       <div className="deck-title reveal" style={delay(60)}>
-        {/* One line each, cut short when long: the deck keeps its size whatever the track. */}
-        <h2 title={track.title}>{track.title}</h2>
+        {/* Always whole: the end of a title tells an extended mix from a radio edit. */}
+        <h2 style={titleSize(track.title)}>{track.title}</h2>
       </div>
 
       <div className="deck-play reveal" style={delay(220)}>

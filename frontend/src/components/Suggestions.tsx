@@ -124,7 +124,12 @@ export function Suggestions({
               </span>
               <span className="suggestion-text">
                 <span className="suggestion-head">
-                  <span className="suggestion-title">{track.title}</span>
+                  <span
+                    className="suggestion-title"
+                    data-long={track.title.length > 40 || undefined}
+                  >
+                    {track.title}
+                  </span>
                   {stretch ? (
                     <span className="near-badge stretch-badge" title={t.suggest.stretchLabel}>
                       {t.suggest.stretch}
