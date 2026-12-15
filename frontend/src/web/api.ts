@@ -2,7 +2,8 @@ import { parseBlob } from "music-metadata";
 import { ApiError } from "../api/http";
 import type { CamelotKey } from "../lib/camelot";
 import type { Api, FileProblem, Job, Track } from "../lib/types";
-import { autoGenre, folderKey, safeFolder } from "./genres";
+import { baseOf, foldersIn, moveFile, parentOf, removeEmptyFolders, exists } from "./files";
+import { autoGenre, folderKey, NO_GENRE, safeFolder } from "./genres";
 import { analysisPool, decodeMono } from "./analysis/run";
 import { normalizeKey } from "./keys";
 import { getItem, setItem } from "./store";
@@ -31,6 +32,22 @@ const AUDIO_EXT = new Set([".mp3", ".flac", ".wav", ".aiff", ".aif", ".m4a", ".o
 const SKIP_DIRS = new Set(["system volume information", "$recycle.bin"]);
 const ROOT_KEY = "root";
 const TRACKS_KEY = "tracks";
+const UNDO_KEY = "undo";
+
+/** One file moved by organizing: written down before it moves, so it can always go back. */
+type UndoEntry = { id: string | null; from: string; to: string; newFolder: boolean };
+const SIDECAR_EXT = [".lrc"]; // files that travel with the track of the same name
+
+/** A short fingerprint of a plan, so only the plan that was previewed is carried out. */
+function digest(text: string): string {
+  let a = 0x811c9dc5;
+  let b = 0;
+  for (let i = 0; i < text.length; i++) {
+    a = Math.imul(a ^ text.charCodeAt(i), 0x01000193) >>> 0;
+    b = (Math.imul(b, 31) + text.charCodeAt(i)) >>> 0;
+  }
+  return a.toString(16) + b.toString(16);
+}
 
 /** A track as kept here: what the interface shows, plus where its values came from. */
 type Stored = Track & {
@@ -87,12 +104,16 @@ async function fileAt(root: Folder, path: string): Promise<File> {
 export function createWebApi(): Api {
   let root: Folder | null = null;
   let tracks: Stored[] = [];
-  const ready = Promise.all([getItem<Folder>(ROOT_KEY), getItem<Stored[]>(TRACKS_KEY)]).then(
-    ([folder, saved]) => {
-      root = folder ?? null;
-      tracks = saved ?? [];
-    },
-  );
+  let undo: UndoEntry[] = [];
+  const ready = Promise.all([
+    getItem<Folder>(ROOT_KEY),
+    getItem<Stored[]>(TRACKS_KEY),
+    getItem<UndoEntry[]>(UNDO_KEY),
+  ]).then(([folder, saved, log]) => {
+    root = folder ?? null;
+    tracks = saved ?? [];
+    undo = log ?? [];
+  });
   let job: Job = {
     id: 0, status: "idle", kind: null, done: 0, total: 0, current: "", result: null, error: null,
   }; // prettier-ignore
@@ -144,7 +165,7 @@ export function createWebApi(): Api {
         .sort((a, b) => a.genre.localeCompare(b.genre) || a.title.localeCompare(b.title))
         .map(shown),
       genres: [...new Set(tracks.map((track) => track.genre))].sort(),
-      undoable: 0,
+      undoable: undo.filter((entry) => entry.id !== null).length,
     };
   }
 
@@ -316,8 +337,145 @@ export function createWebApi(): Api {
     return { total: todo.length, analyzed: todo.length - errors.length, errors };
   }
 
+  const moved = (track: Stored, path: string): Stored => {
+    const folder = folderOf(path);
+    return { ...track, path, folder, inPlace: inFolderOf(folder, track.genre) };
+  };
+
+  /** What would move where, touching nothing. `looseOnly`: only files right in the folder. */
+  async function planMoves(folder: Folder, looseOnly: boolean) {
+    // A genre goes to the folder that already serves it: "Afro-House" for "Afro House".
+    const existing = await foldersIn(folder);
+    const exact = new Map(existing.map((name) => [name.toLowerCase(), name]));
+    const similar = new Map<string, string>();
+    for (const name of existing)
+      if (!similar.has(folderKey(name))) similar.set(folderKey(name), name);
+    const folderFor = (genre: string) => {
+      const name = safeFolder(genre);
+      return exact.get(name.toLowerCase()) ?? similar.get(folderKey(name)) ?? name;
+    };
+    const moves: { trackId: string; from: string; to: string }[] = [];
+    const taken = new Set<string>();
+    const ordered = [...tracks].sort(
+      (a, b) => a.genre.localeCompare(b.genre) || a.path.localeCompare(b.path),
+    );
+    for (const track of ordered) {
+      if (looseOnly && (track.path.includes("/") || track.genre === NO_GENRE)) continue;
+      const target = folderFor(track.genre);
+      if (track.path.toLowerCase().startsWith(`${target.toLowerCase()}/`)) continue;
+      const name = baseOf(track.path);
+      const dot = name.lastIndexOf(".");
+      let to = `${target}/${name}`;
+      for (let n = 2; taken.has(to.toLowerCase()) || (await exists(folder, to)); n++) {
+        to = `${target}/${name.slice(0, dot)} (${n})${name.slice(dot)}`;
+      }
+      taken.add(to.toLowerCase());
+      moves.push({ trackId: track.id, from: track.path, to });
+    }
+    return { planId: digest(JSON.stringify([folder.name, looseOnly, moves])), moves };
+  }
+
+  async function organizeFiles(folder: Folder, planId: string | null, looseOnly: boolean) {
+    const plan = await planMoves(folder, looseOnly);
+    if (planId !== null && plan.planId !== planId) {
+      throw new ApiError({
+        code: "plan_changed",
+        message: "The library changed since this preview. Check the new one first.",
+        params: {},
+      });
+    }
+    const errors: FileProblem[] = [];
+    const done: { file: string; folder: string }[] = [];
+    // A new organize replaces what the last undo would have put back.
+    undo = [];
+    for (const [index, move] of plan.moves.entries()) {
+      if (cancelled) break;
+      progress("organize", index, plan.moves.length, baseOf(move.from));
+      const newFolder = !(await foldersIn(folder)).some(
+        (name) => name.toLowerCase() === parentOf(move.to).toLowerCase(),
+      );
+      undo.push({ id: move.trackId, from: move.from, to: move.to, newFolder });
+      await setItem(UNDO_KEY, undo);
+      try {
+        await moveFile(folder, move.from, move.to);
+      } catch (error) {
+        undo.pop();
+        errors.push({
+          file: baseOf(move.from),
+          code: "os",
+          message: error instanceof Error ? error.message : String(error),
+        });
+        continue;
+      }
+      tracks = tracks.map((track) => (track.id === move.trackId ? moved(track, move.to) : track));
+      done.push({ file: baseOf(move.from), folder: parentOf(move.to) });
+      for (const extension of SIDECAR_EXT) {
+        const from = move.from.replace(/\.[^.]+$/, extension);
+        const to = move.to.replace(/\.[^.]+$/, extension);
+        if ((await exists(folder, from)) && !(await exists(folder, to))) {
+          undo.push({ id: null, from, to, newFolder: false });
+          await setItem(UNDO_KEY, undo);
+          await moveFile(folder, from, to).catch(() => undo.pop());
+        }
+      }
+      await removeEmptyFolders(folder, parentOf(move.from));
+    }
+    await setItem(UNDO_KEY, undo);
+    await save();
+    return { moved: done.length, errors, moves: done };
+  }
+
+  async function undoFiles(folder: Folder) {
+    if (undo.length === 0) {
+      throw new ApiError({
+        code: "nothing_to_undo",
+        message: "There is nothing to undo.",
+        params: {},
+      });
+    }
+    const errors: FileProblem[] = [];
+    const failed: UndoEntry[] = [];
+    let restored = 0;
+    const entries = [...undo].reverse();
+    for (const [index, entry] of entries.entries()) {
+      progress("undo", index, entries.length, baseOf(entry.from));
+      if (!(await exists(folder, entry.to))) {
+        if (await exists(folder, entry.from)) continue; // never moved, or already back
+        errors.push({
+          file: baseOf(entry.to),
+          code: "gone",
+          message: "no longer where it was moved to",
+        });
+        failed.unshift(entry);
+        continue;
+      }
+      try {
+        await moveFile(folder, entry.to, entry.from);
+      } catch (error) {
+        errors.push({
+          file: baseOf(entry.to),
+          code: "os",
+          message: error instanceof Error ? error.message : String(error),
+        });
+        failed.unshift(entry);
+        continue;
+      }
+      if (entry.id !== null) {
+        tracks = tracks.map((track) => (track.id === entry.id ? moved(track, entry.from) : track));
+        restored += 1;
+      }
+    }
+    // Only folders that organizing created, and only once they are empty.
+    for (const entry of entries)
+      if (entry.newFolder) await removeEmptyFolders(folder, parentOf(entry.to));
+    undo = failed;
+    await setItem(UNDO_KEY, undo);
+    await save();
+    return { restored, errors };
+  }
+
   /** Runs a task in the background; the interface follows it through `job()`. */
-  function start<K extends "scan" | "analyze">(kind: K, work: () => Promise<unknown>): Job {
+  function start<K extends Job["kind"] & string>(kind: K, work: () => Promise<unknown>): Job {
     cancelled = false;
     const id = job.id + 1;
     job = {
@@ -390,10 +548,12 @@ export function createWebApi(): Api {
       await save();
       return library();
     },
-    organizePlan: () => notYet("Organizing"),
-    organize: () => notYet("Organizing"),
-    organizeLoose: () => notYet("Organizing"),
-    undoOrganize: () => notYet("Organizing"),
+    organizePlan: async () => planMoves(await allowed(), false),
+    organize: async (planId) =>
+      start("organize", async () => organizeFiles(await allowed(), planId, false)),
+    organizeLoose: async () =>
+      start("organize", async () => organizeFiles(await allowed(), null, true)),
+    undoOrganize: async () => start("undo", async () => undoFiles(await allowed())),
     drives: async () => [],
     exportPlan: () => notYet("Exporting"),
     export: () => notYet("Exporting"),

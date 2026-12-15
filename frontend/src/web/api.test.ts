@@ -11,30 +11,58 @@ vi.mock("./store", () => {
 });
 
 type Entry = FakeFile | FakeFolder;
+const notFound = () => new DOMException("not found", "NotFoundError");
+
 class FakeFile {
   readonly kind = "file";
+  parent: FakeFolder | null = null;
   constructor(
-    readonly name: string,
+    public name: string,
     readonly body: string,
   ) {}
   async getFile() {
     return new File([this.body], this.name);
   }
+  async move(target: FakeFolder, name: string) {
+    this.parent!.entries.splice(this.parent!.entries.indexOf(this), 1);
+    this.name = name;
+    target.add(this);
+  }
 }
 class FakeFolder {
   readonly kind = "directory";
+  parent: FakeFolder | null = null;
+  readonly entries: Entry[] = [];
   constructor(
     readonly name: string,
-    readonly entries: Entry[],
-  ) {}
-  async *values() {
-    yield* this.entries;
+    entries: Entry[],
+  ) {
+    entries.forEach((entry) => this.add(entry));
   }
-  async getDirectoryHandle(name: string) {
-    return this.entries.find((e) => e.name === name && e.kind === "directory");
+  add(entry: Entry) {
+    entry.parent = this;
+    this.entries.push(entry);
+  }
+  async *values() {
+    yield* [...this.entries];
+  }
+  async getDirectoryHandle(name: string, options?: { create?: boolean }) {
+    const found = this.entries.find((e) => e.name === name && e.kind === "directory");
+    if (found) return found;
+    if (!options?.create) throw notFound();
+    const folder = new FakeFolder(name, []);
+    this.add(folder);
+    return folder;
   }
   async getFileHandle(name: string) {
-    return this.entries.find((e) => e.name === name && e.kind === "file");
+    const found = this.entries.find((e) => e.name === name && e.kind === "file");
+    if (!found) throw notFound();
+    return found;
+  }
+  async removeEntry(name: string) {
+    const index = this.entries.findIndex((e) => e.name === name);
+    if (index < 0) throw notFound();
+    this.entries.splice(index, 1);
   }
   async queryPermission() {
     return "granted";
@@ -42,6 +70,33 @@ class FakeFolder {
   async isSameEntry(other: unknown) {
     return other === this;
   }
+  /** Every file under this folder, as paths. */
+  tree(prefix = ""): string[] {
+    return this.entries
+      .flatMap((e) => (e.kind === "file" ? [prefix + e.name] : e.tree(`${prefix}${e.name}/`)))
+      .sort();
+  }
+  folders(): string[] {
+    return this.entries
+      .filter((e) => e.kind === "directory")
+      .map((e) => e.name)
+      .sort();
+  }
+}
+
+async function finished(api: Awaited<ReturnType<typeof open>>) {
+  await vi.waitFor(async () => expect((await api.job()).status).not.toBe("running"));
+  return api.job();
+}
+
+async function open(folder: FakeFolder) {
+  vi.stubGlobal("showDirectoryPicker", async () => folder);
+  const { createWebApi } = await import("./api");
+  const api = createWebApi();
+  await api.browse!("", "");
+  await api.scan(folder.name);
+  await vi.waitFor(async () => expect((await api.job()).status).toBe("done"));
+  return api;
 }
 
 describe("the website's library", () => {
@@ -67,6 +122,69 @@ describe("the website's library", () => {
     ]);
     const blob = await api.file!(tracks[0]!);
     expect(await blob.text()).toBe("x");
+  });
+});
+
+describe("organizing on the website", () => {
+  it("moves each track to its genre's folder, reuses similar folders, and undoes it", async () => {
+    const folder = new FakeFolder("Set", [
+      new FakeFolder("Afro-House", [new FakeFile("Kept.mp3", "k")]),
+      new FakeFolder("Downloads", [
+        new FakeFile("Tech.mp3", "t"),
+        new FakeFile("Tech.lrc", "lyrics"),
+      ]),
+      new FakeFolder("Techno", [new FakeFile("Tech.mp3", "already one")]),
+      new FakeFile("Loose.mp3", "l"),
+    ]);
+    const api = await open(folder);
+    const ids = Object.fromEntries((await api.library()).tracks.map((t) => [t.path, t.id]));
+    await api.updateTrack(ids["Downloads/Tech.mp3"]!, { genre: "Techno" });
+    await api.updateTrack(ids["Loose.mp3"]!, { genre: "Afro House" });
+
+    const plan = await api.organizePlan();
+    expect(plan.moves.map((m) => [m.from, m.to])).toEqual([
+      ["Loose.mp3", "Afro-House/Loose.mp3"],
+      ["Downloads/Tech.mp3", "Techno/Tech (2).mp3"],
+    ]);
+    await api.organize(plan.planId);
+    const done = await finished(api);
+    expect(done.status).toBe("done");
+    expect(folder.tree()).toEqual([
+      "Afro-House/Kept.mp3",
+      "Afro-House/Loose.mp3",
+      "Techno/Tech (2).lrc",
+      "Techno/Tech (2).mp3",
+      "Techno/Tech.mp3",
+    ]);
+    // The emptied folder goes; the library follows the files.
+    expect(folder.folders()).toEqual(["Afro-House", "Techno"]);
+    const after = await api.library();
+    expect(after.tracks.every((t) => t.inPlace)).toBe(true);
+    expect(after.undoable).toBe(2);
+
+    await api.undoOrganize();
+    expect((await finished(api)).status).toBe("done");
+    expect(folder.tree()).toEqual([
+      "Afro-House/Kept.mp3",
+      "Downloads/Tech.lrc",
+      "Downloads/Tech.mp3",
+      "Loose.mp3",
+      "Techno/Tech.mp3",
+    ]);
+    expect((await api.library()).undoable).toBe(0);
+  });
+
+  it("refuses a plan that changed since it was shown", async () => {
+    const folder = new FakeFolder("Other", [new FakeFile("A.mp3", "a")]);
+    const api = await open(folder);
+    const [track] = (await api.library()).tracks;
+    await api.updateTrack(track!.id, { genre: "House" });
+    const plan = await api.organizePlan();
+    await api.updateTrack(track!.id, { genre: "Techno" });
+    await api.organize(plan.planId);
+    const job = await finished(api);
+    expect(job.status === "failed" && job.error.code).toBe("plan_changed");
+    expect(folder.tree()).toEqual(["A.mp3"]);
   });
 });
 
