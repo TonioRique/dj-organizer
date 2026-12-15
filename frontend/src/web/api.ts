@@ -3,6 +3,7 @@ import { ApiError } from "../api/http";
 import type { CamelotKey } from "../lib/camelot";
 import type { Api, FileProblem, Job, Track } from "../lib/types";
 import { autoGenre, folderKey, safeFolder } from "./genres";
+import { analysisPool, decodeMono } from "./analysis/run";
 import { normalizeKey } from "./keys";
 import { getItem, setItem } from "./store";
 
@@ -246,6 +247,75 @@ export function createWebApi(): Api {
     return stats;
   }
 
+  /**
+   * Fills in missing BPM, key and energy from the sound. Values in a file's own tags always
+   * win. A file that failed is not tried again until it changes, unless it only crashed.
+   */
+  async function analyzeMissing(folder: Folder) {
+    const todo = tracks.filter(
+      (track) =>
+        (track.bpm === null || track.key === null || track.energy === null) &&
+        (track.analysisError === null || track.analysisError === "crashed"),
+    );
+    const errors: FileProblem[] = [];
+    let done = 0;
+    progress("analyze", 0, todo.length, "");
+    const pool = analysisPool(Math.max(1, Math.min(2, (navigator.hardwareConcurrency || 2) - 1)));
+    const update = (id: string, change: (track: Stored) => Stored) => {
+      tracks = tracks.map((track) => (track.id === id ? change(track) : track));
+    };
+    try {
+      // Decoding happens here, one file at a time; the workers analyze in parallel.
+      const running: Promise<void>[] = [];
+      for (const track of todo) {
+        if (cancelled) break;
+        let samples: Float32Array;
+        try {
+          samples = await decodeMono(await fileAt(folder, track.path));
+        } catch (error) {
+          const message = error instanceof Error ? error.message : String(error);
+          errors.push({ file: nameOf(track.path), code: "decode", message });
+          update(track.id, (t) => ({ ...t, analysisError: "decode" }));
+          progress("analyze", ++done, todo.length, nameOf(track.path));
+          continue;
+        }
+        const job = pool.run(samples, track.genre, track.bpmTag).then((result) => {
+          if ("error" in result) {
+            errors.push({ file: nameOf(track.path), code: result.code, message: result.error });
+            update(track.id, (t) => ({ ...t, analysisError: result.code }));
+          } else {
+            update(track.id, (t) => {
+              const key = (result.key as CamelotKey | null) ?? null;
+              return {
+                ...t,
+                bpmDetected: result.bpm,
+                keyDetected: key,
+                energyAn: result.energy,
+                bpm: t.bpmTag ?? result.bpm,
+                key: t.keyTag ?? key,
+                energy: t.energyUser ?? result.energy,
+                energyEstimated: t.energyUser === null,
+                analysisError: null,
+              };
+            });
+          }
+          progress("analyze", ++done, todo.length, nameOf(track.path));
+        });
+        running.push(job);
+        // Never more decoded tracks waiting in memory than workers to take them.
+        if (running.length >= 2)
+          await Promise.race(running.map((p, i) => p.then(() => i))).then((i) =>
+            running.splice(i, 1),
+          );
+      }
+      await Promise.all(running);
+    } finally {
+      pool.close();
+      await save();
+    }
+    return { total: todo.length, analyzed: todo.length - errors.length, errors };
+  }
+
   /** Runs a task in the background; the interface follows it through `job()`. */
   function start<K extends "scan" | "analyze">(kind: K, work: () => Promise<unknown>): Job {
     cancelled = false;
@@ -298,9 +368,7 @@ export function createWebApi(): Api {
       return job;
     },
     scan: async () => start("scan", async () => scanFolder(await allowed())),
-    // The analysis comes in the next step: for now nothing is analyzed.
-    analyze: async () =>
-      start("analyze", async () => ({ total: 0, analyzed: 0, errors: [] as FileProblem[] })),
+    analyze: async () => start("analyze", async () => analyzeMissing(await allowed())),
     updateTrack: async (id, changes) => {
       await ready;
       tracks = tracks.map((track) => {
